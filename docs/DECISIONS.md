@@ -297,3 +297,157 @@ Format: date — decision — reason. Sources are as keyed in `docs/RULES_SOURCE
   phone, and a SwiftUI watchOS 10 target (`apps/mobile/targets/watch`) generated into the Xcode project by
   `@bacons/apple-targets` at `expo prebuild`. Not available in Expo Go; Android and tests use a no-op `WatchPort`.
   The Swift code has no automated tests; see MANUAL_TEST.md.
+
+## UI fixes from the design review (2026-11-16)
+
+No change to `packages/rules-engine`, to any limit or to any counting rule. Owner-directed UI goal.
+
+### History correction
+- **2026-11-16 — "Correct" opens a bottom sheet (React Native `Modal`), not a form at the end of the list.** The
+  driver always sees it without scrolling. Reason: the old form appeared below up to 40 rows, off screen.
+- **2026-11-16 — Nothing is saved on a single tap.** The driver picks a change (start time −15 / −5 / +5 / +15 min,
+  work or rest, rest place), sees a preview ("Rest from 07:16, was 07:31"), enters a reason and presses
+  "Save correction". Previously each change button saved immediately. The existing tests keep their expected outcomes
+  (a correction needs a reason; a correction is one appended event with the corrected time; withdrawing voids the entry
+  and keeps the original in the log); they now press the confirm button that the new flow requires.
+- **2026-11-16 — A correction cannot move an entry to or before the previous entry, to or after the next entry, or
+  into the future** (1 minute margin). Reason: a correction that reorders the record would silently change other
+  entries' durations; the driver should correct each entry instead.
+- **2026-11-16 — "Withdraw this entry…" is an underlined text link under the main buttons, with its own confirmation
+  ("Keep entry" / "Withdraw entry") and still needs a reason.** Previously it was a red solid button next to the
+  edits, i.e. the most prominent action.
+- **2026-11-16 — History rows show state, start, end (or "now"), rest place and tags (corrected / from a suggestion /
+  from the watch), grouped under a base-time day heading (e.g. "Mon 16 Nov"), newest first, up to 60 entries.** A row
+  is grouped by the day it starts. Withdrawn entries are not listed (unchanged; they remain in the log and export).
+- The event store is unchanged: corrections are appended `correction` events (SPEC §6).
+
+### Colours and contrast
+- **2026-11-16 — One work colour (green `#4ADE80`) and one rest colour (blue `#60A5FA`), defined once in
+  `apps/mobile/src/components/theme.ts` (`stateColors`).** The phone already used green/blue; the watch used orange for
+  work and **green for rest**, the opposite meaning of the phone's green. Green/blue (not orange/green) stays
+  distinguishable for red-green colour-vision deficiencies. Light tints are used so that dark text on the buttons
+  (11.0:1 and 7.6:1) and the fills on the dark card (9.9:1 and 6.8:1) pass WCAG.
+- **2026-11-16 — The watch's colours are generated, not copied.** `pnpm --filter @logm8/mobile watch-colors` writes
+  `targets/watch/Theme.swift` from `stateColors`; `__tests__/watchColors.test.ts` fails if the Swift file is stale or
+  if another watch Swift file hard-codes a colour.
+- **2026-11-16 — `common` styles in theme.ts are plain objects (no `StyleSheet.create`)** so node scripts can import
+  the palette. RN's `StyleSheet.create` returns its input unchanged, so rendering is the same.
+- **2026-11-16 — Timeline "not recorded" is `#8A94A3` and half-height; "later" is `#232B36`.** Ratios: not recorded vs
+  card 5.6:1, vs later 4.7:1. "Not recorded" vs rest is only 1.2:1 by luminance, so it also differs by shape (half
+  height) and the legend shows the shape.
+- **2026-11-16 — Disabled buttons have no fill, a dashed outline and muted text** (`disabledText` 5.8:1 on the card)
+  instead of 40 % opacity. Muted text, border and error colours were lightened slightly. `pnpm --filter @logm8/mobile
+  contrast` prints every pair.
+
+### Home
+- **2026-11-16 — While resting, the rest button says what it will do:** "Resting: out of vehicle" (disabled) when the
+  selected place is the current one, otherwise "Switch to sleeper berth (parked)". The place chips start on the
+  current rest place. The prompt reads "Where will you rest?" / "Resting where? Pick another place to switch:".
+
+### Accessibility
+- **2026-11-16 — The timeline is one accessible element with a summary label**, e.g. "Today: Rest 00:00 to 00:30,
+  then nothing recorded 00:30 to 06:00, then Work 06:00 to now." Future blocks are omitted. The blocks and legend are
+  hidden from screen readers; the existing tests read the blocks with RNTL's `includeHiddenElements` (same assertions).
+- **2026-11-18 — Per-block `testID` / labels are only set under Jest (`NODE_ENV === 'test'`).** On the Pixel, uiautomator
+  still listed 96 labelled block views even though TalkBack ignores them; app builds now render the blocks with no
+  id or label, so only the summary element is in the tree. The existing timeline tests keep their assertions.
+- **2026-11-16 — Choice chips are radio buttons in a `radiogroup`** (`accessibilityRole="radio"`, `checked` state) with
+  a visible radio circle, on Home (rest place), Onboarding (hours option, base state), Settings and the correction sheet.
+- **2026-11-16 — Onboarding "I understand" is a full-width primary button** (was a small chip).
+- **2026-11-16 — Duplicate titles removed:** History, Settings, Check a diary page and Diary page check no longer
+  repeat the navigation title as an H1. Onboarding's nav title is now "Welcome to LogM8" and its H1 is removed.
+
+### iPad
+- **2026-11-16 — Wide (two-column) layout from 800 pt (was 840 pt).** Owner requirement: iPad A16 / Air 11" (820 pt)
+  and iPad Pro 11" (834 pt) portrait use the wide layout; iPad mini portrait (744 pt) stays single-column. This changes
+  two expectations in `tablet.test.tsx` that encoded the old breakpoint (840; 820 and 834 pt single-column). That is a
+  requirement change from the owner, not a weakened test: the replacements assert the new behaviour for 744, 820, 834,
+  1032 and 1194 pt. Phones in landscape (≥ 800 pt) also get two columns, as before from 840.
+- **2026-11-18 — iPad portrait (wide and taller than wide) gets its own arrangement** after owner feedback that the
+  first portrait build looked small (two half-width columns filled only the top half of the screen): state and a
+  128 pt countdown across the top, then controls | links in two columns (3 : 2), then the full-width 24-hour timeline
+  and breaches. Buttons, chips, the state heading and timeline blocks are 1.2× (blocks 1.5×) on tablets (`uiScale`).
+  It still counts as the wide layout (`home-wide`, controls in `home-left`).
+- **2026-11-16 — In landscape, the 24-hour single-row timeline and the 112 pt countdown need ≥ 1100 pt.** Between 800
+  and 1100 pt landscape each column is about 390–500 pt wide, so the timeline keeps two 12-hour rows and the
+  countdown is 84 pt.
+
+### Apple Watch
+- **2026-11-16 — The resting figure is labelled "Resting for"** (and spoken as such), with the rest place below it.
+- **2026-11-16 — Disclaimer uses `.caption2`, the stale-data line uses `.footnote`** (Dynamic Type) instead of 11 pt.
+- **2026-11-16 — Watch buttons are full-width capsules in the shared colours with dark text; disabled = dashed outline
+  and secondary text.** While resting, the rest button reads "Change rest place".
+- **2026-11-16 — Settings shows an "Apple Watch" section on iPhone** (hidden on Android and Expo Go, where there is no
+  watch): paired / app installed / reachable, and last sync = the later of the last application-context push and the
+  last answered watch press. A new native function `getStatus()` reads `WCSession`; "Check watch again" refreshes.
+- **2026-11-16 — mobile-mcp does not list watchOS simulators**, so the watch was installed, launched and screenshotted
+  with `xcrun simctl`.
+
+### Tooling
+- **2026-11-16 — Jest `testTimeout` raised from 5 s to 20 s in apps/mobile.** With four simulators/emulators running,
+  full-controller UI tests took over 5 s and timed out; no expectation was changed.
+
+## Trucking-company field trial
+
+- **2026-11-29 — One trial account per installation.** The first sign-in checks Supabase Auth and the admin-set trial flag. The app stores the account identifier locally so the driver can reopen their own SQLite log offline. Pilot diary photo processing stays local. [Pilot review](PILOT_REVIEW.md)
+- **2026-11-29 — Android billing uses the native RevenueCat Test Store in debug builds.** The Expo local module retains the Kotlin integration across prebuilds. A pilot account’s Supabase UUID identifies it in RevenueCat. This lets testers exercise purchases while keeping billing separate from logging and alerts. [Android setup](REVENUECAT_ANDROID.md)
+- **2026-11-29 — iOS uses the same RevenueCat Test Store and settings panel.** A Swift implementation in the existing Expo local module uses CocoaPods to match the current iOS workspace. RevenueCat and RevenueCatUI are pinned to 5.105.0. [iOS setup](REVENUECAT_IOS.md)
+
+## Android APK trial release (2026-12-05)
+
+- **2026-12-05 — Named accounts with an access level.** Sign-in now accepts any lowercase username (2–32 chars, `<username>@logm8.example` in Supabase Auth), not only `driver01`–`driver10`. Access comes only from admin-set `app_metadata` (users cannot edit it): `logm8_access: 'full'` gives the full version (no trial labels), `logm8_access: 'trial'` or the older `logm8_trial: true` gives the trial. Any other Auth user is refused. There are no Pro-only features yet, so "full" currently means the same features without trial labelling; future entitlement checks should read the same flag. Owner request: full-version accounts `mum` and `tjksgs` (owner test account; the app has no admin role, so it gets `full`). Provision with `apps/mobile/scripts/provision-account.mts`; credentials stay in the git-ignored `.logm8-pilot/`.
+- **2026-12-05 — Supabase public sign-ups disabled** (`auth.enable_signup = false`, pushed with `supabase config push`, remote diff verified empty). Accounts are created only with the admin key. The app is still local-first: no app tables exist in Supabase, so trial logs never leave the phone (Stage 4 sync is not built).
+- **2026-12-05 — Android package ID set to `com.thomasdaly.logm8`** (was the placeholder `au.example.logm8`), matching iOS and the proposal in the release design. Changing it after testers install would force a reinstall and lose their local log, so it is fixed before the first APK.
+- **2026-12-05 — Release APKs are signed with a dedicated LogM8 upload key**, injected by the `plugins/withReleaseSigning.cjs` config plugin so it survives `expo prebuild --clean`. The keystore and its passwords live only in `.logm8-pilot/` (git-ignored). Losing them means installed APKs cannot be upgraded in place, so the owner must back that folder up. `pnpm --filter @logm8/mobile build:apk` refuses to build without the pilot Supabase settings and verifies the signing certificate.
+- **2026-12-05 — Biometric unlock is opt-in and only on app start.** After the first password sign-in, phones with fingerprint/face enrolled ask once "Unlock with fingerprint or face?". Turning it on (here or in Settings) and turning it off both need a successful unlock. The device PIN is accepted as fallback, and "Sign in with password instead" stays available. The lock is applied on a cold start only, not on resume: re-locking mid-shift would hide the countdown and warnings, and the controller (warnings) does not run while locked. Known limitation, as with the sign-in screen: the unlock prompt is shown before the driving lock can apply, so a cold start while moving shows it; testers must open the app while parked.
+- **2026-12-05 — Screens pad themselves clear of the Android navigation bar (0.1.1 layout, re-released as 0.1.4).** Android 15+ draws apps edge-to-edge, and on the owner's Galaxy S24 Ultra (3-button navigation) the bottom of screens sat under the bar. `ScreenScroll` adds the bottom and side safe-area insets, the driving lock (no header) adds all four, and the correction sheet adds the bottom inset. Content can scroll behind the bar, and each page ends above it. 0.1.2–0.1.3 instead laid the whole app out above the bar; the owner tested both on the S24 Ultra and chose the 0.1.1 layout, so 0.1.4 restores it (a higher version number so it installs over 0.1.3). Owner requirement: leave the navigation bar to the phone (its own light or dark style).
+- **2026-12-05 — The navigation bar re-follows the phone when it switches light/dark while LogM8 is open (0.1.3).** React Native sets the bar's button colour only at launch, and MainActivity handles `uiMode` changes without restarting (a restart would remount the app, re-lock biometrics and restart the warning controller mid-shift). Switching mode with the app open left white buttons on a white bar on the emulator. `plugins/withNavBarFollowsPhoneTheme.cjs` adds `onConfigurationChanged` to MainActivity to re-apply the phone's mode (button colour and the theme's own background behind the bar). The app still never picks its own bar style.
+
+## AFM (transitional) hours (2026-12-06)
+
+- **2026-12-06 — AFM is entered by the driver from their operator's certificate, not built in.** AFM hours are
+  operator-specific ("specified in Table 1 of this certificate"), so there is nothing national to hard-code. The
+  owner chose an in-app form (over JSON import) in the Table 1 layout. `buildAfmScheme` (pure, rules engine) turns
+  the rows into a normal `SchemeDefinition` and runs the same validator as every scheme. This replaces SPEC §4.3's
+  "custom scheme loaded from data" for AFM: the data is the form, and the engine still needs no AFM-specific code
+  apart from the normal limit below. SPEC §8 "AFM certificate parsing" stays out of scope (no photo or file reading).
+- **2026-12-06 — New data field `maxWork.normalLimit` and breach kind `normal_limit`.** Needed for footnote 1 of the
+  sample certificate ("Normal operating limit of 14 hours … no more than 3 times in any 7-day period and must not be
+  on consecutive days"). It is generic data (minutes, maxTimes, inPeriod, notOnConsecutiveDays) so other
+  certificates' versions can be entered. The counting readings are conservative and UNVERIFIED (RULES_SOURCES U11).
+  A side effect of "every overlapping period counts" is that a fallback period counted from a short break (only
+  when there was no 7 h rest in the previous 24 h, which is already a rest breach) can add an extra "time".
+- **2026-12-06 — Leaving AFM needs a 48 h reset rest break (`reset_only`).** Verified: HVNL as in force 31 Jul 2026
+  s263(1)(b), continued for existing accreditations by s761. Matches the 2026-11-15 decision that AFM/ACH/exemption
+  schemes set `reset_only`.
+- **2026-12-06 — No AFM outer-limit check.** The AFM Policy / Standards and Business Rules could not be fetched (NHVR
+  403; the Wayback Machine is blocked for the fetch tool) (U10). The outer limits bind the Regulator when approving
+  hours, not the driver: under s257–258 the driver's limits are the certificate's hours. The ACA-Fatigue limits seen
+  in search results are for a different scheme. Entered hours are only checked for internal consistency.
+- **2026-12-06 — Correcting AFM hours is not a change of option.** A later profile with the same option (same scheme
+  id, `afm-solo` / `afm-two-up`) but different hours replaces the hours for the whole time under that option. A new
+  id per edit would have flagged every typo fix as a switch without a 48 h reset. The trade-off: if an operator's
+  hours really change (e.g. on renewal), past days are re-checked against the new hours. Each version stays in the
+  append-only log, so the hours in force at any time can still be reconstructed.
+- **2026-12-06 — An AFM profile without valid hours is never checked against another option.** `schemeFor` returns
+  null and the app shows no countdown rather than silently using Standard Hours. The profile validator stops this
+  from being saved.
+- **2026-12-06 — History kept for evaluate/forecast now follows the scheme.** `historyDaysFor` = longest period plus
+  any normal-limit look-back, plus 3 days (17 days for the existing schemes; 31 for a 28 day AFM row; 11 for the fast
+  tier with a 7 day normal limit). The fast tier keeps its 6 day minimum. Desktop timing for a 31 day written
+  record: AFM forecast about 300 ms, Standard solo about 210 ms.
+- **2026-12-06 — Not supported in the AFM form yet:** long/night work caps, sleeper-berth-while-moving rest for two-up,
+  and conditions other than the normal limit. None are on the sample certificate. A certificate that has them
+  cannot be fully entered; the app would under-check those conditions. Needs a real two-up or long/night AFM
+  certificate before adding.
+- **2026-12-06 — RULESET_VERSION 1.0.0 → 1.1.0** (engine logic added: normal limit). The `nhvr-2026-11-15` suffix
+  is kept because no NHVR table was re-verified.
+- **2026-12-06 — The sample certificate is a grandfathered AFM accreditation (owner confirmed).** Its "Effective
+  03/08/2026" date falls after the 1 Aug 2026 commencement, but the owner confirmed the accreditation was in force
+  before then, so it is an "existing heavy vehicle accreditation" under HVNL s761 and the pre-reform AFM provisions
+  apply until it expires (06/12/2027). The app does not check a certificate's effective date.
+- **2026-12-06 — The sample certificate stays in `docs/` as the AFM source.** It names a real operator and
+  accreditation number, so the test fixture uses the values only, with a placeholder accreditation number.
+- **2026-12-06 — Released as 0.1.5 (versionCode 6): adds AFM (transitional).** Higher version code so it installs
+  over 0.1.4 and keeps the local log. The sample AFM certificate is git-ignored (`docs/AFM_COA_*.docx`) on the
+  owner's instruction: it names a real operator.

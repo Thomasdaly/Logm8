@@ -32,6 +32,10 @@ public class LogM8WatchModule: Module {
       WCSession.isSupported()
     }
 
+    Function("getStatus") { () -> [String: Any] in
+      self.session.status()
+    }
+
     Function("updateContext") { (json: String) in
       self.session.updateContext(json: json)
     }
@@ -53,6 +57,21 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate {
   private let queue = DispatchQueue(label: "au.logm8.watch.bridge")
   private var pending: [String: ([String: Any]) -> Void] = [:]
   private var latestContext: String?
+  /// When the watch was last sent the state or answered (epoch ms).
+  private var lastSyncMs: Double?
+
+  func status() -> [String: Any] {
+    guard WCSession.isSupported() else { return ["paired": false, "installed": false, "reachable": false, "lastSyncMs": NSNull()] }
+    let s = WCSession.default
+    let activated = s.activationState == .activated
+    let last = queue.sync { lastSyncMs }
+    return [
+      "paired": activated && s.isPaired,
+      "installed": activated && s.isWatchAppInstalled,
+      "reachable": activated && s.isReachable,
+      "lastSyncMs": last.map { $0 as Any } ?? NSNull(),
+    ]
+  }
 
   func activate() {
     guard WCSession.isSupported() else { return }
@@ -72,13 +91,17 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate {
     guard WCSession.isSupported(), let json = latestContext else { return }
     let s = WCSession.default
     guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
-    try? s.updateApplicationContext(["json": json])
+    do {
+      try s.updateApplicationContext(["json": json])
+      lastSyncMs = Date().timeIntervalSince1970 * 1000
+    } catch {}
   }
 
   func reply(requestId: String, json: String) {
     queue.async {
       guard let handler = self.pending.removeValue(forKey: requestId) else { return }
       handler(["json": json])
+      self.lastSyncMs = Date().timeIntervalSince1970 * 1000
     }
   }
 

@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { RULESET_VERSION } from '@logm8/rules-engine';
 import { Share } from 'react-native';
 import { DISCLAIMER } from '../src/lib/copy';
 import { HistoryScreen } from '../src/screens/HistoryScreen';
@@ -61,7 +62,7 @@ describe('Settings', () => {
     await waitFor(() => expect(share).toHaveBeenCalled());
     const payload = JSON.parse(share.mock.calls[0]![0].message as string);
     expect(payload.integrity.ok).toBe(true);
-    expect(payload.rulesetVersion).toMatch(/^1\.0\.0\+nhvr/);
+    expect(payload.rulesetVersion).toBe(RULESET_VERSION);
     expect(payload.events.map((e: { type: string }) => e.type)).toEqual(['profile', 'state_change']);
     share.mockRestore();
   });
@@ -101,6 +102,7 @@ describe('History and corrections', () => {
     await fireEvent.press(screen.getByTestId('correct-3'));
     await fireEvent.changeText(screen.getByLabelText('Reason for correction'), 'Forgot to tap Rest when I stopped');
     await fireEvent.press(screen.getByTestId('correct-earlier'));
+    await fireEvent.press(screen.getByTestId('correct-confirm')); // nothing is saved until the driver confirms
     await waitFor(async () => expect((await h.store.list()).filter((e) => e.type === 'correction')).toHaveLength(1));
     const list = await h.store.list();
     expect(JSON.stringify(list[2])).toBe(before);
@@ -118,7 +120,101 @@ describe('History and corrections', () => {
     await fireEvent.press(screen.getByTestId('correct-3'));
     await fireEvent.changeText(screen.getByLabelText('Reason for correction'), 'Tapped by mistake');
     await fireEvent.press(screen.getByTestId('correct-void'));
+    await fireEvent.press(screen.getByTestId('correct-void-confirm')); // withdrawing has its own confirmation
     await waitFor(() => expect(h.controller.getSnapshot().entries).toHaveLength(1));
     expect((await h.store.list()).filter((e) => e.type === 'state_change')).toHaveLength(2);
+  });
+
+  it('Correct opens the correction sheet on screen; nothing is saved by the first tap', async () => {
+    const h = await withEntries();
+    expect(screen.queryByTestId('correction-form')).toBeNull();
+    await fireEvent.press(screen.getByTestId('correct-3'));
+    expect(screen.getByTestId('correction-form')).toBeTruthy();
+    expect(screen.getByText('Correct rest from 07:00')).toBeTruthy();
+    expect(screen.getByTestId('correction-preview')).toHaveTextContent('Pick a change above. Nothing is saved yet.');
+    expect(screen.getByTestId('correct-confirm').props.accessibilityState.disabled).toBe(true);
+    expect((await h.store.list()).filter((e) => e.type === 'correction')).toHaveLength(0);
+  });
+
+  it('shows a preview of the change before saving', async () => {
+    await withEntries();
+    await fireEvent.press(screen.getByTestId('correct-3'));
+    await fireEvent.press(screen.getByTestId('correct-earlier'));
+    expect(screen.getByTestId('correction-preview')).toHaveTextContent('Rest from 06:45, was 07:00');
+    await fireEvent.press(screen.getByTestId('correct-later-5'));
+    expect(screen.getByTestId('correction-preview')).toHaveTextContent('Rest from 06:50, was 07:00');
+    await fireEvent.press(screen.getByTestId('correct-state-work'));
+    expect(screen.getByTestId('correction-preview')).toHaveTextContent('Work from 06:50, was Rest from 07:00');
+    await fireEvent.press(screen.getByTestId('correct-state-rest'));
+    await fireEvent.press(screen.getByLabelText('Sleeper berth (parked)'));
+    expect(screen.getByTestId('correction-preview')).toHaveTextContent('Rest (sleeper berth (parked)) from 06:50, was Rest (out of vehicle) from 07:00');
+  });
+
+  it('a correction cannot move an entry before the previous one or into the future', async () => {
+    await withEntries(); // work 06:00, rest 07:00, now 07:30
+    await fireEvent.press(screen.getByTestId('correct-3'));
+    for (let i = 0; i < 3; i++) await fireEvent.press(screen.getByTestId('correct-earlier')); // 06:15
+    expect(screen.getByTestId('correct-earlier').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByTestId('correct-cancel'));
+    await fireEvent.press(screen.getByTestId('correct-3'));
+    await fireEvent.press(screen.getByTestId('correct-later')); // 07:15
+    expect(screen.getByTestId('correct-later').props.accessibilityState.disabled).toBe(true);
+  });
+
+  it('Cancel closes the sheet and saves nothing', async () => {
+    const h = await withEntries();
+    const before = (await h.store.list()).length;
+    await fireEvent.press(screen.getByTestId('correct-3'));
+    await fireEvent.press(screen.getByTestId('correct-earlier'));
+    await fireEvent.changeText(screen.getByLabelText('Reason for correction'), 'Changed my mind');
+    await fireEvent.press(screen.getByTestId('correct-cancel'));
+    expect(screen.queryByTestId('correction-form')).toBeNull();
+    expect((await h.store.list()).length).toBe(before);
+    expect(h.controller.getSnapshot().entries.find((e) => e.seq === 3)?.at).toBe('2026-11-15T21:00:00.000Z');
+  });
+
+  it('Confirm appends exactly one correction event, then closes the sheet', async () => {
+    const h = await withEntries();
+    const before = await h.store.list();
+    await fireEvent.press(screen.getByTestId('correct-3'));
+    await fireEvent.press(screen.getByTestId('correct-earlier'));
+    await fireEvent.changeText(screen.getByLabelText('Reason for correction'), 'Stopped earlier');
+    await fireEvent.press(screen.getByTestId('correct-confirm'));
+    await waitFor(() => expect(screen.queryByTestId('correction-form')).toBeNull());
+    const after = await h.store.list();
+    expect(after).toHaveLength(before.length + 1);
+    expect(after.slice(0, before.length)).toEqual(before); // append-only: earlier records unchanged
+    expect(after.at(-1)).toMatchObject({ type: 'correction', payload: { targetSeq: 3, reason: 'Stopped earlier', replacement: { state: 'rest', at: '2026-11-15T20:45:00.000Z', restLocation: 'stationary_out_of_vehicle' } } });
+  });
+
+  it('"Withdraw" is a small secondary link and needs its own confirmation', async () => {
+    const h = await withEntries();
+    await fireEvent.press(screen.getByTestId('correct-3'));
+    await fireEvent.changeText(screen.getByLabelText('Reason for correction'), 'Tapped by mistake');
+    await fireEvent.press(screen.getByTestId('correct-void'));
+    expect(screen.getByTestId('withdraw-confirm')).toHaveTextContent(/stays in the log marked as withdrawn/);
+    await fireEvent.press(screen.getByTestId('withdraw-cancel'));
+    expect(screen.queryByTestId('withdraw-confirm')).toBeNull();
+    expect((await h.store.list()).filter((e) => e.type === 'correction')).toHaveLength(0);
+  });
+
+  it('rows show state, start, end or "now" and the rest place, grouped by day', async () => {
+    await withEntries();
+    expect(screen.getByText('Mon 16 Nov')).toBeTruthy();
+    expect(screen.getByText('Work from 06:00 to 07:00')).toBeTruthy();
+    expect(screen.getByText('Rest from 07:00 to now')).toBeTruthy();
+    expect(screen.getByText(/^30 min · Out of vehicle$/)).toBeTruthy();
+    expect(screen.getByText(/^1 h 0 min$/)).toBeTruthy();
+  });
+});
+
+describe('Settings: Apple Watch', () => {
+  it('shows whether the watch is reachable and when it last synced', async () => {
+    const h = await renderWithHarness(<SettingsScreen />);
+    await waitFor(() => expect(screen.getByTestId('watch-status')).toHaveTextContent(/Connected/));
+    expect(screen.getByTestId('watch-last-sync')).toHaveTextContent(/Last sync: 16\/11 06:00/);
+    h.watch.link.reachable = false;
+    await fireEvent.press(screen.getByTestId('watch-refresh'));
+    await waitFor(() => expect(screen.getByTestId('watch-status')).toHaveTextContent(/Not reachable right now/));
   });
 });

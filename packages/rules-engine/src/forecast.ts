@@ -101,6 +101,10 @@ export function forecast(events: readonly WorkRestEvent[], ctx: EvaluationContex
     const only = new Set([rule.id]);
     const targets: Array<Pick<Breach, 'ruleId' | 'kind' | 'requirementId'>> = [];
     if (rule.maxWork) targets.push({ ruleId: rule.id, kind: rule.maxWork.measure === 'long_night' ? 'max_long_night' : 'max_work' });
+    if (rule.maxWork?.normalLimit) {
+      targets.push({ ruleId: rule.id, kind: 'normal_limit', requirementId: 'normal-limit-times' });
+      if (rule.maxWork.normalLimit.notOnConsecutiveDays) targets.push({ ruleId: rule.id, kind: 'normal_limit', requirementId: 'normal-limit-consecutive' });
+    }
     for (const r of rule.minRest ?? []) targets.push({ ruleId: rule.id, kind: 'min_rest', requirementId: r.id });
     for (const target of targets) {
       const tk = limitKey(target);

@@ -54,7 +54,7 @@ export const expoLocation: LocationPort = {
         // Android: a foreground service keeps tracking (and spoken warnings) alive when the screen is off.
         foregroundService: {
           notificationTitle: 'LogM8 is watching your work and rest limits',
-          notificationBody: 'Location is used only to measure speed. Tap to open.',
+          notificationBody: 'Location helps detect movement. Log entries can include your last known location.',
         },
       });
     } else if (perms.foreground) {

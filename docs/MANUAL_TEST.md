@@ -52,7 +52,7 @@ Do not change the phone clock to test this. Either log "Start Work" and wait for
 - [ ] Kill the app mid-shift and relaunch: state (Working/Resting since …), countdown and today's timeline are restored from SQLite.
 - [ ] Settings → **Check log integrity** reports "Log intact". (A tamper test needs a rooted/jailbroken device or a copy of the database file and is covered by unit tests.)
 - [ ] Settings → **Export log (JSON)** opens the share sheet and the JSON contains events, `integrity` and `rulesetVersion`.
-- [ ] History → Correct: adds a correction with a reason; the original stays listed and the timeline uses the corrected time.
+- [ ] History → Correct: see §11 (correction flow).
 
 ## 7. Time zones
 - [ ] Hermes `Intl` time-zone support: with base **QLD** (no daylight saving), travel or set the device to **NSW/VIC** during daylight saving (Oct–Apr). The home screen, timeline and "since HH:MM" must stay in **Brisbane** time while the phone clock shows Sydney time.
@@ -96,3 +96,55 @@ Synthetic accuracy does **not** prove real-world accuracy. These checks calibrat
 7. Alerts: work until 60 min before a limit with the phone locked and in a pocket; the watch taps at 60/30/15/5/0 min.
    Start a rest: no further alerts.
 8. Force-quit the phone app, press on the watch: "Open LogM8 on your phone" or "No answer from phone", nothing recorded.
+
+## 11. History correction flow (2026-11-16)
+- [ ] History rows show "Work from HH:MM to HH:MM" / "Rest from HH:MM to now", the rest place, and are grouped under day headings.
+- [ ] Tap **Correct** on a row near the bottom of a long list: the correction sheet slides up over the list and is fully visible without scrolling (phone portrait, phone landscape, iPad).
+- [ ] Tapping a time step or Work/Rest does **not** save anything: the History list and the count of corrections are unchanged.
+- [ ] The preview reads like "Rest from 23:16, was 23:31" and updates with each change.
+- [ ] "Save correction" stays disabled until a change is picked and a reason is entered.
+- [ ] Cancel (and tapping outside the sheet, and Android Back) closes it; nothing is saved.
+- [ ] Save: exactly one new entry in Settings → Export log (`type: "correction"`); the original `state_change` is unchanged; Check log integrity says "Log intact"; the row is tagged "(corrected)" and the Home timeline uses the new time.
+- [ ] "Withdraw this entry…" is a small link, asks for its own confirmation (Keep entry / Withdraw entry) and needs a reason.
+- [ ] VoiceOver / TalkBack: the sheet traps focus, the preview is announced when it changes.
+- [ ] Large text (largest Dynamic Type / font scale): the sheet still fits or scrolls and the Save button stays reachable.
+
+## 12. Work / rest colours on phone and watch (2026-11-16)
+- [ ] Phone Home: Start Work is green with dark text, Start Rest is blue with dark text; timeline work blocks green, rest blocks blue, "not recorded" grey half-height blocks.
+- [ ] Watch: "WORKING" label and Start Work button are the **same green** as the phone; "RESTING" and Start Rest the **same blue**. Compare side by side in daylight and at night (watch always-on dimmed mode too).
+- [ ] Watch while resting: the time shown is labelled "Resting for" with the rest place below it.
+- [ ] Watch: set the largest Dynamic Type size on the watch: the disclaimer and the "Last phone update" line grow with it.
+- [ ] Disabled buttons (phone and watch) are clearly different from enabled ones in bright sunlight (dashed outline, no fill), not just dimmer.
+- [ ] Settings → Apple Watch shows "Connected" with the watch nearby; switch the watch to airplane mode, tap "Check watch again": "Not reachable right now". Last sync time updates after a watch press.
+- [ ] After changing a colour in `theme.ts`, run `pnpm --filter @logm8/mobile watch-colors` and rebuild the watch app.
+
+## 13. Android APK trial release (2026-12-05)
+
+Build: `pnpm --filter @logm8/mobile build:apk` → `dist/LogM8-<version>-<versionCode>.apk` (needs `.logm8-pilot/` signing files and `apps/mobile/.env.local` pilot settings).
+
+- [ ] Install the APK on a real Android phone (allow "Install unknown apps" for the file manager / browser used).
+- [ ] Sign in as `mum` (full account): header reads **LogM8** (not "LogM8 Trial"); Settings shows "LogM8 full version · Account mum" and the Written Work Diary notice.
+- [ ] Sign in as a `driverNN` account on another phone: header reads **LogM8 Trial** and the trial notices show.
+- [ ] Wrong password: "Check your trial username and password" and the app stays locked. Airplane mode on first sign-in: connection error.
+- [ ] After the first sign-in on a phone with a fingerprint: "Unlock with fingerprint or face?" appears once. Turn on → fingerprint prompt → app opens.
+- [ ] Swipe the app away and reopen: fingerprint prompt appears automatically; cancel → "Not unlocked" with Unlock and "Sign in with password instead"; phone PIN also unlocks.
+- [ ] Switch to another app and back while LogM8 is still open: no prompt.
+- [ ] Settings → turn "Unlock with fingerprint or face" off (needs fingerprint), reopen: no prompt. "Not now" on first sign-in: no prompt on reopen.
+- [ ] Reopen in airplane mode after enrolment: app (and unlock) works offline.
+- [ ] Installing a newer APK over the old one keeps the log (same signing key and package ID).
+- [ ] Galaxy S24 Ultra (or any Android 15+), 3-button and gesture navigation, phone in light and in dark mode: on Home, History, Settings and the setup form, each page ends above the navigation bar when scrolled to the bottom; the bar keeps the phone's own look. The History correction sheet's buttons sit above the bar.
+- [ ] With LogM8 open, switch the phone between light and dark mode (quick settings): the navigation bar buttons stay visible and match the phone.
+
+## 14. AFM hours (2026-12-06)
+1. Onboarding: choose **AFM (transitional)**. Check the note says it is only for an unexpired operator AFM
+   accreditation, and that leaving AFM needs a 48 hour reset rest.
+2. Enter Table 1 from the operator's certificate (sample: 5:15 / 5 / 0:15; 24 h / 15:30 / 8:30 incl. 1 × 7 h,
+   major rest 7, normal limit 14 h, 3 times in 7 days, not consecutive; 14 days / 168 / 168 incl. 2 × 24, 4 night
+   breaks, major rest 24; 28 days / 288 / 384 incl. 4 × 24, 8 night breaks, major rest 24). Use the number keyboard
+   with ":" on both iOS and Android.
+3. Enter a row that does not add up (24 h, 16 h work, 8:30 rest): the error shows and nothing is saved.
+4. Home: start work. The countdown names the 5 h limit first. After 3 logged days over 14 h this week, check that
+   the label changes to "Normal limit: 14 h work in 24 h …" at 14 h, not 15 h 30.
+5. Settings: the saved hours summary shows. Change one value; the button reads **Save AFM hours** and the change
+   saves without a 48 h switch warning. Switch to Standard Hours without a 48 h rest: a switch breach is shown.
+

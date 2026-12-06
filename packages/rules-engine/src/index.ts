@@ -9,6 +9,7 @@ export { forecast } from './forecast.js';
 export { validateScheme, loadSchemeFromJson, type ValidationResult } from './schemeValidation.js';
 export { schemeJsonSchema } from './schemeJsonSchema.js';
 export { checkJurisdiction } from './jurisdiction.js';
+export { buildAfmScheme, formatHours, formatPeriod, type AfmHours, type AfmHoursRow, type AfmBuildResult } from './afm.js';
 export { STANDARD_SOLO, STANDARD_TWO_UP, BFM_SOLO, BFM_TWO_UP, BUILT_IN_SCHEMES } from './schemes/index.js';
 export type * from '@logm8/shared';
 

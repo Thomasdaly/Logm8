@@ -76,7 +76,7 @@ describe('Onboarding', () => {
   it('asks for location only when the driver taps the button, after explaining why', async () => {
     const h = await renderWithHarness(<OnboardingScreen />, { profile: null });
     await fireEvent.press(screen.getByText('I understand'));
-    expect(screen.getByText(/only to measure speed/)).toBeTruthy();
+    expect(screen.getByText(/save the last known location and its accuracy/)).toBeTruthy();
     expect(h.location.requestCalls).toBe(0);
     await fireEvent.press(screen.getByTestId('enable-location'));
     await waitFor(() => expect(h.location.requestCalls).toBe(1));

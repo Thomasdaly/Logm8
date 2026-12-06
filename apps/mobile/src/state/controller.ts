@@ -3,13 +3,13 @@ import { NullFieldReader, compareSheet, parseSheetDate, readSheet, type CompareR
 import { schemeFor } from '../lib/profile';
 import { localParts } from '../lib/tz';
 import type { EventStore } from '../lib/eventStore';
-import { FAST_HISTORY_DAYS, buildContext, limitLabel, mergeForecasts, runEvaluate, runForecast, tierContexts } from '../lib/engine';
+import { FAST_HISTORY_DAYS, buildContext, historyDaysFor, limitLabel, mergeForecasts, runEvaluate, runForecast, tierContexts } from '../lib/engine';
 import { MotionSuggester, type LocationSample, type Suggestion } from '../lib/motion';
 import { type ProfileVersion, type StateEntry, currentEntry, profileHistory, projectEntries, toWorkRestEvents } from '../lib/projection';
 import { isInteractionAllowed } from '../lib/safety';
 import { type Slot, buildTodaySlots } from '../lib/timeline';
 import type { DriverState, GeoFix, NewEvent, Profile, StateChangePayload, StoredEvent, VerifyResult } from '../lib/types';
-import { type WatchContext, type WatchPort, type WatchReply, buildWatchContext, contextChanged, parseWatchCommand } from '../lib/watch';
+import { type WatchContext, type WatchLinkStatus, type WatchPort, type WatchReply, buildWatchContext, contextChanged, parseWatchCommand } from '../lib/watch';
 import { WarningTracker } from '../lib/warnings';
 
 export interface SpeechPort {
@@ -86,6 +86,8 @@ export interface Snapshot {
   locationStatus: LocationStatus;
   /** The latest photo check of a Written Work Diary daily sheet. */
   sheetCheck: SheetCheck | null;
+  /** Apple Watch link, shown in Settings. null = this phone cannot have a watch (Android, Expo Go). */
+  watch: WatchLinkStatus | null;
 }
 
 export type ActionResult = { ok: true } | { ok: false; reason: 'moving' | 'already' | 'no_profile' | 'error'; message: string };
@@ -116,6 +118,7 @@ export class DriverController {
   private suggestionSpoken: string | null = null;
   private watchSent: WatchContext | null = null;
   private watchUnsub: (() => void) | null = null;
+  private watchSyncMs: number | null = null;
 
   constructor(private readonly deps: ControllerDeps) {
     this.snap = {
@@ -140,6 +143,7 @@ export class DriverController {
       evaluationKind: null,
       locationStatus: 'unknown',
       sheetCheck: null,
+      watch: deps.watch?.supported === false || !deps.watch ? null : { paired: false, installed: false, reachable: false, lastSyncMs: null },
     };
   }
 
@@ -343,7 +347,21 @@ export class DriverController {
     if (!res.ok) return { id: cmd.id, ok: false, reason: res.reason, message: res.message };
     const ctx = this.watchContext();
     this.watchSent = ctx;
+    this.watchSyncMs = this.deps.clock();
     return { id: cmd.id, ok: true, context: ctx };
+  }
+
+  /** Asks the native link whether the watch is paired / reachable (Settings). */
+  async refreshWatchStatus(): Promise<void> {
+    const port = this.deps.watch;
+    if (!port || port.supported === false || !this.snap.watch) return;
+    try {
+      const st = port.status ? await port.status() : null;
+      const lastSyncMs = Math.max(st?.lastSyncMs ?? 0, this.watchSyncMs ?? 0) || null;
+      this.set({ watch: { paired: st?.paired ?? false, installed: st?.installed ?? false, reachable: st?.reachable ?? false, lastSyncMs } });
+    } catch {
+      // A missing or unpaired watch must never break the phone app.
+    }
   }
 
   private watchContext(): WatchContext {
@@ -369,6 +387,7 @@ export class DriverController {
     this.watchSent = ctx;
     try {
       this.deps.watch.updateContext(ctx);
+      this.watchSyncMs = this.deps.clock();
     } catch {
       // A missing or unpaired watch must never break logging on the phone.
     }
@@ -383,7 +402,7 @@ export class DriverController {
 
   private compare(reading: SheetReadingOk, sheetDate: string): CompareResult {
     const p = this.snap.profile;
-    const scheme = p ? schemeFor(p.schemeFamily, p.twoUp) : undefined;
+    const scheme = p ? schemeFor(p) : null;
     const nowIso = new Date(this.deps.clock()).toISOString();
     return compareSheet({
       reading,
@@ -482,13 +501,13 @@ export class DriverController {
       .filter((b) => b.windowStart >= weekAgo)
       .sort((a, b) => (a.windowEnd < b.windowEnd ? 1 : -1))
       .slice(0, 5);
-    const fast = runForecast(entries, tiers.fast, nowIso, tiers.slow ? FAST_HISTORY_DAYS : 17);
+    const fast = runForecast(entries, tiers.fast, nowIso, historyDaysFor(tiers.fast, tiers.slow ? FAST_HISTORY_DAYS : 17));
     this.forecastAtMs = nowMs;
     this.publishForecast(ctx, fast, breaches, evaluation.status.kind);
     if (!tiers.slow) return;
     await yieldToUi();
     if (gen !== this.generation) return;
-    const slow = runForecast(entries, tiers.slow, nowIso, 17);
+    const slow = runForecast(entries, tiers.slow, nowIso, historyDaysFor(tiers.slow, 17));
     if (gen !== this.generation) return;
     this.publishForecast(ctx, mergeForecasts(fast, slow), breaches, evaluation.status.kind);
   }

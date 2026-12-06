@@ -47,8 +47,24 @@ export type WatchCommand = { v: number; id: string; action: 'start_work' } | { v
 
 export type WatchReply = { id: string; ok: true; context: WatchContext } | { id: string; ok: false; reason: string; message: string };
 
+/** What Settings shows about the watch link. */
+export interface WatchLinkStatus {
+  /** A watch is paired with this phone. */
+  paired: boolean;
+  /** The LogM8 watch app is installed on it. */
+  installed: boolean;
+  /** The watch app can be reached right now (Bluetooth / Wi-Fi). */
+  reachable: boolean;
+  /** Last time the phone sent the watch its state, or answered a watch press (epoch ms). */
+  lastSyncMs: number | null;
+}
+
 /** The minimal native surface the controller needs. Null object when no watch is paired. */
 export interface WatchPort {
+  /** Whether this platform can have an Apple Watch at all (false on Android and in Expo Go). */
+  readonly supported?: boolean;
+  /** Current link status; omitted when there is no native link. */
+  status?(): Promise<Omit<WatchLinkStatus, 'lastSyncMs'> & { lastSyncMs?: number | null }>;
   /** Replaces the context on the watch. */
   updateContext(ctx: WatchContext): void;
   /** Registers the command handler. The handler's result is sent back to the watch as the reply. */
@@ -126,6 +142,7 @@ export function parseWatchCommand(raw: unknown): { ok: true; cmd: WatchCommand }
 }
 
 export const noWatch: WatchPort = {
+  supported: false,
   updateContext: () => undefined,
   onCommand: () => () => undefined,
 };

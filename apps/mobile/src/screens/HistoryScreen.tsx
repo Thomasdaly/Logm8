@@ -1,71 +1,61 @@
 import { useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { CorrectionSheet } from '../components/CorrectionSheet';
 import { colors, common } from '../components/theme';
 import { Button, ScreenScroll } from '../components/ui';
+import { groupHistory, rowDuration, rowTitle } from '../lib/history';
 import type { StateEntry } from '../lib/projection';
-import { formatLocalDateTime } from '../lib/tz';
+import { restPlaceLabel } from '../lib/restPlaces';
 import { useController, useSnapshot } from '../state/AppProvider';
 
-/** The log. Entries are never edited: "Correct" adds a correction entry with a reason. */
+/** The log, grouped by day. Entries are never edited: "Correct" adds a correction entry with a reason. */
 export function HistoryScreen() {
   const snap = useSnapshot();
   const controller = useController();
   const [target, setTarget] = useState<StateEntry | null>(null);
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
 
   if (!snap.profile) return null;
   const tz = snap.profile.baseTimeZone;
-  const rows = [...snap.entries].reverse().slice(0, 40);
+  const days = groupHistory(snap.entries, tz);
   const corrections = snap.events.filter((e) => e.type === 'correction');
 
-  async function apply(change: Parameters<typeof controller.correct>[2]) {
-    if (!target) return;
-    if (reason.trim().length === 0) {
-      setError('Enter a reason for the correction.');
-      return;
-    }
-    const r = await controller.correct(target.seq, reason.trim(), change);
-    if (!r.ok) setError(r.message);
-    else {
-      setError(null);
-      setTarget(null);
-      setReason('');
-    }
-  }
-
   return (
-    <ScreenScroll testID="history">
-      <Text style={common.h1}>History</Text>
-      <Text style={common.muted}>Original entries are never changed or removed. A correction is added as a new entry with your reason ({corrections.length} so far).</Text>
-      {rows.length === 0 ? <Text style={common.muted}>Nothing logged yet.</Text> : null}
-      {rows.map((e) => (
-        <View key={e.seq} style={common.card}>
-          <Text style={common.text}>
-            {e.state === 'work' ? 'Work' : 'Rest'} from {formatLocalDateTime(tz, Date.parse(e.at))}
-            {e.correctedBySeq ? ' (corrected)' : ''}
-            {e.source === 'suggestion' ? ' (from a suggestion)' : ''}
-          </Text>
-          <Button title="Correct" tone="ghost" onPress={() => { setTarget(e); setError(null); }} testID={`correct-${e.seq}`} />
-        </View>
-      ))}
-
-      {target ? (
-        <View style={[common.card, { borderColor: colors.warning }]} testID="correction-form">
-          <Text style={common.h2}>Correct entry from {formatLocalDateTime(tz, Date.parse(target.at))}</Text>
-          <TextInput accessibilityLabel="Reason for correction" placeholder="Reason (required)" placeholderTextColor={colors.muted} style={common.input} value={reason} onChangeText={setReason} />
-          <View style={common.row}>
-            <Button title="15 min earlier" tone="ghost" onPress={() => void apply({ state: target.state, at: Date.parse(target.at) - 15 * 60_000, ...(target.restLocation ? { restLocation: target.restLocation } : {}) })} testID="correct-earlier" />
-            <Button title="15 min later" tone="ghost" onPress={() => void apply({ state: target.state, at: Date.parse(target.at) + 15 * 60_000, ...(target.restLocation ? { restLocation: target.restLocation } : {}) })} testID="correct-later" />
+    <>
+      <ScreenScroll testID="history">
+        <Text style={common.muted}>Original entries are never changed or removed. A correction is added as a new entry with your reason ({corrections.length} so far).</Text>
+        {days.length === 0 ? <Text style={common.muted}>Nothing logged yet.</Text> : null}
+        {days.map((day) => (
+          <View key={day.key} style={{ gap: 8 }}>
+            <Text style={styles.day} accessibilityRole="header">
+              {day.title}
+            </Text>
+            {day.rows.map((r) => {
+              const e = r.entry;
+              const tags = [rowDuration(r, snap.nowMs), e.state === 'rest' ? restPlaceLabel(e.restLocation) : null, e.correctedBySeq ? '(corrected)' : null, e.source === 'suggestion' ? '(from a suggestion)' : e.source === 'watch' ? '(from the watch)' : null].filter(Boolean).join('  ·  ');
+              return (
+                <View key={e.seq} style={[common.card, styles.row]} testID={`history-row-${e.seq}`}>
+                  <View style={[styles.bar, { backgroundColor: e.state === 'work' ? colors.work : colors.rest }]} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.title}>{rowTitle(r, tz)}</Text>
+                    {tags ? <Text style={common.muted}>{tags}</Text> : null}
+                  </View>
+                  <View>
+                    <Button title="Correct" tone="ghost" small onPress={() => setTarget(e)} testID={`correct-${e.seq}`} accessibilityHint={`Correct ${rowTitle(r, tz)}`} />
+                  </View>
+                </View>
+              );
+            })}
           </View>
-          <View style={common.row}>
-            <Button title={target.state === 'work' ? 'Change to rest' : 'Change to work'} tone="ghost" onPress={() => void apply({ state: target.state === 'work' ? 'rest' : 'work', at: Date.parse(target.at) })} testID="correct-swap" />
-            <Button title="Withdraw entry" tone="danger" onPress={() => void apply({ void: true })} testID="correct-void" />
-          </View>
-          <Button title="Cancel" tone="ghost" onPress={() => setTarget(null)} />
-          {error ? <Text style={common.error}>{error}</Text> : null}
-        </View>
-      ) : null}
-    </ScreenScroll>
+        ))}
+      </ScreenScroll>
+      <CorrectionSheet target={target} entries={snap.entries} timeZone={tz} nowMs={snap.nowMs} twoUp={snap.profile.twoUp} onSubmit={(seq, reason, change) => controller.correct(seq, reason, change)} onClose={() => setTarget(null)} />
+    </>
   );
 }
+
+const styles = StyleSheet.create({
+  day: { color: colors.text, fontSize: 18, fontWeight: '700', marginTop: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bar: { width: 6, alignSelf: 'stretch', borderRadius: 3 },
+  title: { color: colors.text, fontSize: 17, fontWeight: '600' },
+});

@@ -68,8 +68,23 @@ Stop and report after 100 turns if not done.
 
 ---
 
-## Stages 4–5 (not goal-able yet)
+## Stage 4 — Subscriptions, sync and PDF export
 
-These need things only you can provide:
-- **Stage 4 (subscriptions, sync, PDF export):** Apple Developer + Google Play Console accounts, a RevenueCat (or similar) account and a backend choice. Once these exist, ask Claude Code to write the stage 4 goal from SPEC.md §3.
+The owner has paid for Apple Developer and Google Play Console accounts, activated RevenueCat, and selected Supabase as the backend.
+
+```text
+/goal Build Stage 4 for LogM8 using RevenueCat for subscriptions and Supabase for cloud backup and sync. Add PDF export. Read docs/SPEC.md §3, §5 and §6, CLAUDE.md, and docs/DECISIONS.md first.
+
+Show evidence for each completion criterion in the conversation.
+1. Apple App Store and Google Play products unlock the same LogM8 subscription for the same signed-in account. Show sandbox purchase and restore on both platforms. Test entitlement changes for renewals, expiry and refunds, plus duplicate and out-of-order billing events. Confirm billing state used by Supabase comes from RevenueCat through a server-verified path.
+2. Drivers can opt in to authenticated Supabase backup, then restore their history on a replacement device. Tests prove that users can access only their own data. Recorded events retain their original order and hashes. Verify integrity before accepting a restore. Verify the local log against the last backed-up head to detect missing records. Show that interrupted uploads and retries preserve both copies, and that conflicting histories are surfaced without overwriting either copy.
+3. Verify that local work/rest logging, fatigue alerts and access to existing local records work through loss of connectivity and unavailable or expired subscription status. Keep the driving interaction lock in effect. Keep diary photos on-device.
+4. Drivers can select a date range and share a PDF of records and their rules evaluation. The PDF includes the ruleset version, integrity status and the Written Work Diary disclaimer. Verify the output offline on iOS and Android and keep JSON export available.
+5. Print results for pnpm test, pnpm typecheck, pnpm lint and Expo exports for both platforms. Record sandbox and device checks in docs/MANUAL_TEST.md. Confirm the final app identifiers and the owner's intended store and Supabase projects before connecting production services. List any checks blocked by missing access or store setup.
+```
+
+---
+
+## Stage 5 — EWD application
+
 - **Stage 5 (EWD application):** download the current NHVR EWD Standards and application form, then run a goal like: `/goal docs/EWD_GAP_ANALYSIS.md maps every requirement in <EWD Standards file> to the code/feature that meets it or marks it as a gap with an estimate`.

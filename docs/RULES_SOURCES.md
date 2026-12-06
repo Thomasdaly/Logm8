@@ -143,6 +143,49 @@ reading noted, and the decision is recorded in DECISIONS.md. Tests that depend o
 | U4 | Whether one continuous stationary rest spanning two nights counts as two night rest breaks | Counted once per qualifying night (literal HVNL s5 reading) | none (no test depends on it) |
 | U5 | Exact formulation of "if you have not taken the required rest break, count from the end of any rest break" | A rest end is also a counting start when no qualifying major rest ended within the preceding period length | covered implicitly by case 10 (52 h) |
 
+## AFM — operator-specific hours (transitional) — added 2026-12-06
+
+AFM has **no national hours table**. Each operator's hours are printed in "Table 1 - Permitted Work and Rest Hours
+Limits" of its AFM Certificate of Accreditation, so the app asks the driver to enter them
+(`packages/rules-engine/src/afm.ts`, `apps/mobile/src/components/AfmHoursEditor.tsx`). No AFM value is built in.
+
+| Key | Source | Checked |
+|---|---|---|
+| **AFM-CERT** | NHVR "National Heavy Vehicle Accreditation Scheme — Certificate of Accreditation", Advanced Fatigue Management module, effective 03/08/2026, expires 06/12/2027, with "AFM Conditions of Accreditation" and Table 1. A real certificate supplied by the owner (`docs/AFM_COA_*.docx`) | 2026-12-06, read in full |
+| **HVNL-OLD-PDF** | Heavy Vehicle National Law Act 2012 (Qld) reprint "Current as at 5 December 2024" (the reprint in force on 31 Jul 2026; 2025 No. 26 not incorporated), official PDF | 2026-12-06, PDF downloaded from https://www.legislation.qld.gov.au/view/pdf/inforce/2026-07-31/act-2012-021 and its text read directly (ss 221, 243, 247, 257, 258, 262, 263, 457, 468) |
+| **HVNL-PDF** | Same Act, reprint "Current as at 1 August 2026", official PDF | 2026-12-06, https://www.legislation.qld.gov.au/view/pdf/inforce/current/act-2012-021, ss 760–761 read directly |
+| **NHVR-AFM** | NHVR "Advanced Fatigue Management (AFM)" page, AFM Policy (2023) and AFM Standards and Business Rules | **not read**: nhvr.gov.au returns HTTP 403 and web.archive.org is blocked for the fetch tool. Only web-search summaries were seen |
+
+| Item | Official wording / value | Source | Used how |
+|---|---|---|---|
+| Where AFM hours come from | "AFM hours are the maximum work times and minimum rest times applying, for a period, to the driver … operating under an AFM accreditation, and stated in the accreditation certificate for the accreditation." Certificate: "The AFM hours for nominated drivers are specified in Table 1 of this certificate." | HVNL-OLD-PDF s257; AFM-CERT, General Conditions | Driver enters Table 1 in the form; one row per period |
+| Offence | Driver commits an offence if, "in any period stated in the AFM hours for the driver", they work for more than the maximum work time or rest for less than the minimum rest time stated in the AFM hours | HVNL-OLD-PDF s258(1) | Each row is checked over every counting period, like the other options |
+| Counting time | "(a) if 1 or more major rest breaks are relevant to the period—the end of a relevant major rest break; or (b) in any other case—the end of a relevant period of rest time"; major rest break = "rest time of at least 5 continuous hours" | HVNL-OLD-PDF s247, s221 | A row with a relevant major rest is counted from its end; otherwise from any rest. The 5 h minimum is enforced in the form |
+| Changing from AFM | s263(1)(b): "if the change is from AFM hours or exemption hours, the driver has had a reset rest break"; (5) reset rest break = "at least 48 continuous hours"; (2) after a reset, the new option is counted from its end | HVNL-OLD-PDF s263 | `switchingOut: 'reset_only'`, `resetRestMinutes: 2880` |
+| Table 1 layout | "In any period of … / … a driver must not work for more than … / … a driver must not rest for less than …", rest cells may add "which includes N periods of X continuous hours of stationary rest" and "This rest requirement must include a total of N night rest breaks" | AFM-CERT Table 1 | Form fields mirror these columns (`AfmHoursRow`) |
+| Relevant major rest break | "A relevant major rest break for periods of 24 hours is any rest period of at least 7 continuous hours of stationary rest and for periods of 14 or 28 days is any rest period of at least 24 continuous hours of stationary rest." | AFM-CERT, General Conditions | Per-row "relevant major rest break" field. Periods < 24 h are counted from any rest (HVNL s247). A ≥ 24 h row without it is counted from any rest (more periods checked) |
+| Normal operating limit | Footnote 1: "Normal operating limit of 14 hours work time can be exceeded no more than 3 times in any 7-day period and must not be on consecutive days." | AFM-CERT Table 1 | New `maxWork.normalLimit` data field; breach kind `normal_limit`. Counting details are UNVERIFIED (U11) |
+| Night rest break | Footnote 2: "7 continuous hours of stationary rest time taken between the hours of 10pm on a day and 8am on the next day (using the time zone of the base of the driver) or a 24 continuous hours stationary rest break." | AFM-CERT Table 1 | Same as HVNL s5; existing night-rest logic is reused |
+| What the driver must carry | A copy of the accreditation certificate; an operator-signed document; "for a driver operating under AFM accreditation, a document stating the AFM hours applying under the accreditation" (an EWD statement counts) | HVNL-OLD-PDF s468(1); AFM-CERT, General Conditions | Not checked by the app (copy only) |
+| Transitional status | s761(1): "An amendment made by the amendment Act does not apply in relation to a heavy vehicle accreditation in force immediately before the commencement of the amendment (an existing heavy vehicle accreditation)." (2): "This Law, as in force immediately before the commencement of the amendment Act, continues to apply in relation to an existing heavy vehicle accreditation until the accreditation expires or is cancelled." Before the amendment, "heavy vehicle accreditation" included AFM accreditation (s5) | HVNL-PDF ss 760–761 | AFM is labelled "transitional"; the AFM rules above come from HVNL-OLD-PDF |
+
+Values of the sample certificate's Table 1, used as the test fixture (`packages/rules-engine/test/afmFixture.ts`):
+
+| Period | Max work | Min rest |
+|---|---|---|
+| 5 h 15 min | 5 h | 15 min |
+| 24 h | 15 h 30 min (normal limit 14 h, footnote 1) | 8 h 30 min including 7 h continuous stationary |
+| 14 days (336 h) | 168 h | 168 h including 2 × 24 continuous h stationary; 4 night rest breaks |
+| 28 days (672 h) | 288 h | 384 h including 4 × 24 continuous h stationary; 8 night rest breaks |
+
+### UNVERIFIED (AFM)
+| # | Item | Engine / app behaviour | Tests tagged |
+|---|---|---|---|
+| ~~U9~~ | **RESOLVED 2026-12-06**: changing from AFM hours needs a reset rest break (HVNL-OLD-PDF s263(1)(b)) | — | — |
+| U10 | AFM outer limits in the NHVR AFM Policy / Standards and Business Rules (not reachable). These limit what the NHVR may approve; the driver's legal limits are the certificate's hours (s257–258), so this is not a compliance gap | **No outer-limit check** on entered hours, only internal consistency (work + rest ≤ period, included rest ≤ total rest, major rest ≥ 5 h) | none |
+| U11 | How the footnote-1 normal limit is counted: what one "time" is, what "any 7-day period" is, and what "consecutive days" means. The certificate does not define them | One "time" = one 24 h counting period whose work is over the normal limit (overlapping periods each count). "In any 7 days" = exceeding periods that start within the 7 days before and including this one's start. "Consecutive days" = the two exceeding periods have work on the same or adjacent calendar days, base time zone (catches night shifts over midnight). All of these flag at least as often as the alternative readings | afm "a fourth day … @unverified", "two long days on consecutive days … @unverified", "a night shift over midnight … @unverified", "the day after a long day … @unverified" |
+| U12 | Total rest in an AFM row ("must not rest for less than") counts rest blocks of at least 15 min, any rest location; the "includes … stationary" part counts only stationary rest | Same counting as every other option (Fatigue Reg s19 / s19A) | none |
+
 ## Daily sheet recording requirements (stage 3: photo checker)
 
 Checked 2026-11-15. These are encoded in `packages/diary-reader/src/requirements.ts`.

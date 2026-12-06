@@ -113,10 +113,10 @@ describe('time zone helpers', () => {
 
 describe('profile + engine adapters', () => {
   it('maps the profile to the right built-in scheme', () => {
-    expect(schemeFor('standard', false).id).toBe('standard-solo');
-    expect(schemeFor('standard', true).id).toBe('standard-two-up');
-    expect(schemeFor('bfm', false).id).toBe('bfm-solo');
-    expect(schemeFor('bfm', true).id).toBe('bfm-two-up');
+    expect(schemeFor({ schemeFamily: 'standard', twoUp: false })?.id).toBe('standard-solo');
+    expect(schemeFor({ schemeFamily: 'standard', twoUp: true })?.id).toBe('standard-two-up');
+    expect(schemeFor({ schemeFamily: 'bfm', twoUp: false })?.id).toBe('bfm-solo');
+    expect(schemeFor({ schemeFamily: 'bfm', twoUp: true })?.id).toBe('bfm-two-up');
   });
 
   it('BASE_OPTIONS: only supported HVNL states; every zone is accepted by the engine', () => {

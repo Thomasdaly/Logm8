@@ -60,6 +60,23 @@ export interface MaxWorkLimit {
   /** 'work' = all work time; 'long_night' = BFM long/night work time (see SchemeDefinition.longNight). */
   measure: 'work' | 'long_night';
   tiers?: WorkSeverityTier[];
+  /**
+   * A lower "normal" limit that `minutes` may exceed only a limited number of times (AFM certificate
+   * conditions, e.g. "Normal operating limit of 14 hours work time can be exceeded no more than 3 times in
+   * any 7-day period and must not be on consecutive days"). Only valid with measure = 'work'.
+   */
+  normalLimit?: NormalLimit;
+}
+
+export interface NormalLimit {
+  /** Normal limit in minutes (must be below MaxWorkLimit.minutes). */
+  minutes: number;
+  /** How many periods may exceed the normal limit in any `inPeriod` minutes. */
+  maxTimes: number;
+  /** Length of the rolling look-back for maxTimes, in minutes (7 days = 10080). */
+  inPeriod: number;
+  /** Periods exceeding the normal limit must not be on consecutive days (base time zone). */
+  notOnConsecutiveDays: boolean;
 }
 
 /**
@@ -170,7 +187,8 @@ export interface EvaluationContext {
   schemeChanges?: SchemeChange[];
 }
 
-export type BreachKind = 'max_work' | 'max_long_night' | 'min_rest' | 'scheme_switch';
+/** normal_limit: a normal (exceedable) work limit was exceeded too often or on consecutive days. */
+export type BreachKind = 'max_work' | 'max_long_night' | 'min_rest' | 'normal_limit' | 'scheme_switch';
 
 export interface Breach {
   schemeId: string;

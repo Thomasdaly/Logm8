@@ -2,6 +2,7 @@ import type {
   Breach,
   EvaluationContext,
   EvaluationResult,
+  NormalLimit,
   Notice,
   RuleDefinition,
   SchemeDefinition,
@@ -13,12 +14,12 @@ import { checkJurisdiction } from './jurisdiction.js';
 import { longNightIn, longNightMask } from './longNight.js';
 import { checkRest } from './requirements.js';
 import { validateScheme } from './schemeValidation.js';
-import { formatInstant, isValidTimeZone, parseInstant } from './time.js';
-import { type ParsedEvent, type Timeline, buildTimeline, len, parseEvents, workIn } from './timeline.js';
+import { formatInstant, isValidTimeZone, localDayOf, parseInstant } from './time.js';
+import { type ParsedEvent, type Timeline, WORK, buildTimeline, len, parseEvents, workIn } from './timeline.js';
 import { windowStarts } from './windows.js';
 
 /** Version of the rule-set / engine logic. Stored on every evaluation result (SPEC §6). */
-export const RULESET_VERSION = '1.0.0+nhvr-2026-11-15';
+export const RULESET_VERSION = '1.1.0+nhvr-2026-11-15';
 
 function workTier(tiers: WorkSeverityTier[] | undefined, actual: number): RiskCategory | undefined {
   if (!tiers) return undefined;
@@ -60,7 +61,9 @@ function evaluateScheme(
 
   for (const rule of scheme.rules) {
     if (opts.onlyRules && !opts.onlyRules.has(rule.id)) continue;
-    for (const s of windowStarts(tl, rule)) {
+    const starts = windowStarts(tl, rule);
+    if (rule.maxWork?.normalLimit) breaches.push(...checkNormalLimit(tl, scheme, rule, rule.maxWork.normalLimit, starts, from, until));
+    for (const s of starts) {
       const e = s + rule.period;
       if (e <= from || s >= until) continue;
       const base = { schemeId: scheme.id, ruleId: rule.id, period: rule.period, windowStart: formatInstant(s), windowEnd: formatInstant(e) };
@@ -91,6 +94,98 @@ function evaluateScheme(
     }
   }
   return breaches;
+}
+
+interface Exceedance {
+  start: number;
+  end: number;
+  work: number;
+  /** Local (base time zone) day numbers on which the window's work was done. */
+  days: number[];
+}
+
+/** Local day numbers on which work was done in [a, b). */
+function workDays(tl: Timeline, a: number, b: number): number[] {
+  const days = new Set<number>();
+  const i0 = Math.max(0, a - tl.t0);
+  const i1 = Math.min(tl.states.length, b - tl.t0);
+  let i = i0;
+  while (i < i1) {
+    if (tl.states[i] !== WORK) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < i1 && tl.states[j] === WORK) j++;
+    const d0 = localDayOf(tl.timeZone, tl.t0 + i);
+    const d1 = localDayOf(tl.timeZone, tl.t0 + j - 1);
+    for (let d = d0; d <= d1; d++) days.add(d);
+    i = j;
+  }
+  return [...days].sort((x, y) => x - y);
+}
+
+/**
+ * A normal work limit that may be exceeded only a limited number of times (AFM certificate conditions).
+ *
+ * Every counting period of the rule whose work exceeds the normal limit is one "time" (overlapping periods
+ * each count: conservative, see DECISIONS.md). A period breaches when:
+ *  - more than `maxTimes` exceeding periods start within the `inPeriod` minutes up to and including its start; or
+ *  - with `notOnConsecutiveDays`, an earlier exceeding period has work on the same or the previous/next day
+ *    (base time zone) as this one.
+ * Breaches are reported against the later period (the one that should not have exceeded the normal limit).
+ */
+function checkNormalLimit(
+  tl: Timeline,
+  scheme: SchemeDefinition,
+  rule: RuleDefinition,
+  nl: NormalLimit,
+  starts: readonly number[],
+  from: number,
+  until: number,
+): Breach[] {
+  const ex: Exceedance[] = [];
+  for (const s of starts) {
+    const e = s + rule.period;
+    const work = workIn(tl, s, e);
+    if (work > nl.minutes) ex.push({ start: s, end: e, work, days: workDays(tl, s, e) });
+  }
+  const out: Breach[] = [];
+  ex.forEach((x, k) => {
+    if (x.end <= from || x.start >= until) return;
+    const base = { schemeId: scheme.id, ruleId: rule.id, period: rule.period, windowStart: formatInstant(x.start), windowEnd: formatInstant(x.end) };
+    const times = ex.filter((y) => y.start <= x.start && y.start > x.start - nl.inPeriod).length;
+    if (times > nl.maxTimes) {
+      out.push({
+        ...base,
+        requirementId: 'normal-limit-times',
+        kind: 'normal_limit',
+        actual: times,
+        limit: nl.maxTimes,
+        unit: 'count',
+        message: `${rule.description}: ${fmtH(x.work)} work goes over the normal limit of ${fmtH(nl.minutes)}; that is ${times} times in ${fmtDays(nl.inPeriod)} (allowed: ${nl.maxTimes}).`,
+      });
+    }
+    if (nl.notOnConsecutiveDays) {
+      const prev = ex.slice(0, k).find((y) => y.days.some((d) => x.days.some((dx) => Math.abs(dx - d) <= 1)));
+      if (prev) {
+        out.push({
+          ...base,
+          requirementId: 'normal-limit-consecutive',
+          kind: 'normal_limit',
+          actual: 2,
+          limit: 1,
+          unit: 'count',
+          message: `${rule.description}: ${fmtH(x.work)} work goes over the normal limit of ${fmtH(nl.minutes)} on the day after (or the same day as) the period from ${formatInstant(prev.start)}, which also went over it. It must not be exceeded on consecutive days.`,
+        });
+      }
+    }
+  });
+  return out;
+}
+
+function fmtDays(min: number): string {
+  return min % 1440 === 0 ? `${min / 1440} days` : fmtH(min);
 }
 
 function checkMaxWork(

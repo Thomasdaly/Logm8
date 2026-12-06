@@ -6,6 +6,8 @@ import {
   type Forecast,
   type LimitForecast,
   type SchemeDefinition,
+  formatHours,
+  formatPeriod,
 } from '@logm8/rules-engine';
 import { schemeFor } from './profile';
 import { type ProfileVersion, type StateEntry, toWorkRestEvents, trimHistory } from './projection';
@@ -14,34 +16,52 @@ import { type ProfileVersion, type StateEntry, toWorkRestEvents, trimHistory } f
  * Builds the rules-engine context from the profile history. The first profile sets the scheme; every later
  * profile that changes the scheme becomes a scheme change at the time it was recorded, so the engine applies
  * the HVNL s263 switching rules (48 h reset, or full compliance with the new option).
+ *
+ * A later profile with the same option but different data (AFM hours corrected or re-entered) is not a change of
+ * option: the latest hours apply to the whole time under that option (DECISIONS.md 2026-12-06).
+ * Returns null if any profile's scheme cannot be built (AFM hours missing or invalid).
  */
 export function buildContext(history: readonly ProfileVersion[]): EvaluationContext | null {
   const first = history[0];
   const last = history[history.length - 1];
   if (!first || !last) return null;
+  const schemes = history.map((v) => schemeFor(v.profile));
+  const firstScheme = schemes[0];
+  if (!firstScheme) return null;
+  let base: SchemeDefinition = firstScheme;
   const changes: NonNullable<EvaluationContext['schemeChanges']> = [];
-  let current = schemeFor(first.profile.schemeFamily, first.profile.twoUp);
-  for (const v of history.slice(1)) {
-    const s = schemeFor(v.profile.schemeFamily, v.profile.twoUp);
-    if (s.id !== current.id) {
-      changes.push({ at: v.at, scheme: s });
-      current = s;
+  for (let i = 1; i < history.length; i++) {
+    const s = schemes[i];
+    const v = history[i];
+    if (!s || !v) return null;
+    const lastChange = changes[changes.length - 1];
+    const current: SchemeDefinition = lastChange?.scheme ?? base;
+    if (s.id !== current.id) changes.push({ at: v.at, scheme: s });
+    else if (s !== current) {
+      if (lastChange) changes[changes.length - 1] = { at: lastChange.at, scheme: s };
+      else base = s;
     }
   }
-  const ctx: EvaluationContext = {
-    baseTimeZone: last.profile.baseTimeZone,
-    recordingMode: 'written',
-    scheme: schemeFor(first.profile.schemeFamily, first.profile.twoUp),
-  };
+  const ctx: EvaluationContext = { baseTimeZone: last.profile.baseTimeZone, recordingMode: 'written', scheme: base };
   if (changes.length > 0) ctx.schemeChanges = changes;
   return ctx;
+}
+
+/**
+ * Days of history evaluate/forecast need for `ctx`: the longest period (plus, for a normal operating limit, its
+ * look-back), plus 3 days so the oldest period still has a start. At least `min` days.
+ */
+export function historyDaysFor(ctx: EvaluationContext, min: number): number {
+  const schemes = [ctx.scheme, ...(ctx.schemeChanges ?? []).map((c) => c.scheme)];
+  const span = Math.max(0, ...schemes.flatMap((s) => s.rules.map((r) => r.period + (r.maxWork?.normalLimit?.inPeriod ?? 0))));
+  return Math.max(min, Math.ceil(span / 1440) + 3);
 }
 
 export function currentScheme(ctx: EvaluationContext): SchemeDefinition {
   return ctx.schemeChanges?.[ctx.schemeChanges.length - 1]?.scheme ?? ctx.scheme;
 }
 
-export function runForecast(entries: readonly StateEntry[], ctx: EvaluationContext, now: string, historyDays = 17): Forecast {
+export function runForecast(entries: readonly StateEntry[], ctx: EvaluationContext, now: string, historyDays = historyDaysFor(ctx, 17)): Forecast {
   return engineForecast(trimHistory(toWorkRestEvents(entries, now), now, historyDays), ctx, now);
 }
 
@@ -66,7 +86,8 @@ function mapSchemes(ctx: EvaluationContext, fn: (s: SchemeDefinition) => SchemeD
 /**
  * The forecast is CPU-heavy on a phone, so it is split by scheme data (no engine change):
  *  - fast: rules up to 82 h, needing only ~6 days of history. Shown immediately.
- *  - slow: the 7 and 14 day rules (plus the 24 h rule that BFM long/night counting needs), 17 days of history.
+ *  - slow: the 7, 14 and 28 day rules (plus the 24 h rule that BFM long/night counting needs), 17 days of history
+ *    (31 for the AFM 28 day rule; see historyDaysFor).
  *    Computed afterwards and merged in.
  * Returns null for `slow` when the scheme has no long rules.
  */
@@ -96,7 +117,7 @@ export function mergeForecasts(fast: Forecast, slow: Forecast | null): Forecast 
 }
 
 export function runEvaluate(entries: readonly StateEntry[], ctx: EvaluationContext, now: string): EvaluationResult {
-  return evaluate(trimHistory(toWorkRestEvents(entries, now), now), ctx);
+  return evaluate(trimHistory(toWorkRestEvents(entries, now), now, historyDaysFor(ctx, 17)), ctx);
 }
 
 /** Human-readable name of a limit, taken from the scheme data. */
@@ -105,6 +126,12 @@ export function limitLabel(ctx: EvaluationContext, limit: LimitForecast | null):
   const scheme = currentScheme(ctx);
   const rule = scheme.rules.find((r) => r.id === limit.ruleId);
   if (!rule) return limit.ruleId;
+  if (limit.kind === 'normal_limit') {
+    const nl = rule.maxWork?.normalLimit;
+    if (!nl) return rule.description;
+    const why = limit.requirementId === 'normal-limit-consecutive' ? 'you went over it on the day before' : `already over it ${nl.maxTimes} times in ${formatPeriod(nl.inPeriod)}`;
+    return `Normal limit: ${formatHours(nl.minutes)} work in ${formatPeriod(rule.period)} (${why}).`;
+  }
   if (limit.kind === 'min_rest') {
     const req = rule.minRest?.find((q) => q.id === limit.requirementId);
     return req ? `Rest: ${req.description}.` : rule.description;

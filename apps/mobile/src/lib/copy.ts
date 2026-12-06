@@ -7,7 +7,15 @@ export const DISCLAIMER_DETAIL =
 
 export const BFM_NOTE = 'Basic Fatigue Management (BFM) is only for drivers whose operator still holds a current BFM accreditation.';
 
+export const AFM_NOTE =
+  'Advanced Fatigue Management (AFM) is only for drivers working under an operator\'s AFM accreditation that has not expired. ' +
+  'Your hours are the ones on your operator\'s AFM certificate, so you enter them below. Leaving AFM hours needs a 48 hour reset rest.';
+
+export const AFM_FORM_HELP =
+  'Copy each row of "Table 1 - Permitted Work and Rest Hours Limits" from the AFM hours document your operator gave you. ' +
+  'Times are hours and minutes, e.g. 15:30. Add any footnote limits too. LogM8 checks your work against exactly what you enter, so check it against the certificate.';
+
 export const LOCATION_RATIONALE =
-  'LogM8 uses your location, including in the background while you drive, only to measure speed. ' +
-  'It uses this to suggest when you have started or stopped work, and to switch off buttons while the vehicle is moving. ' +
-  'Nothing is recorded without your confirmation. If you decline, you can still log work and rest by hand.';
+  'LogM8 uses location, including in the background, to measure speed for work and rest suggestions and to lock controls while you drive. ' +
+  'When LogM8 adds a log entry, it can save the last known location and its accuracy on this device. ' +
+  'Your log export can include those coordinates. If you decline, you can still log work and rest by hand.';

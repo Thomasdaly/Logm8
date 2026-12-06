@@ -40,3 +40,19 @@ export function formatLocalDateTime(timeZone: string, ms: number): string {
   const p = localParts(timeZone, ms);
   return `${String(p.d).padStart(2, '0')}/${String(p.mo).padStart(2, '0')} ${formatLocalTime(timeZone, ms)}`;
 }
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Mon 16 Nov" in the base time zone. */
+export function formatLocalDay(timeZone: string, ms: number): string {
+  const p = localParts(timeZone, ms);
+  const dow = new Date(Date.UTC(p.y, p.mo - 1, p.d)).getUTCDay();
+  return `${DAYS[dow]} ${p.d} ${MONTHS[p.mo - 1]}`;
+}
+
+/** "2026-11-16": a sortable local date key. */
+export function localDateKey(timeZone: string, ms: number): string {
+  const p = localParts(timeZone, ms);
+  return `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+}

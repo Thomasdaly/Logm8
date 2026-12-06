@@ -76,6 +76,17 @@ export const schemeJsonSchema = {
               minutes: { type: 'integer', exclusiveMinimum: 0 },
               measure: { enum: ['work', 'long_night'] },
               tiers: { type: 'array', minItems: 1, items: tier('maxActual') },
+              normalLimit: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['minutes', 'maxTimes', 'inPeriod', 'notOnConsecutiveDays'],
+                properties: {
+                  minutes: { type: 'integer', exclusiveMinimum: 0 },
+                  maxTimes: { type: 'integer', minimum: 0 },
+                  inPeriod: { type: 'integer', exclusiveMinimum: 0 },
+                  notOnConsecutiveDays: { type: 'boolean' },
+                },
+              },
             },
           },
           minRest: {

@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_SCHEMES, countedTimeline, evaluate, forecast } from '../src/index.js';
+import { afmCertScheme } from './afmFixture.js';
 import type { EvaluationContext, RecordingMode, RestLocation, WorkRestEvent } from '../src/index.js';
 
 const START = Date.UTC(2026, 10, 15, 20, 0); // 06:00 Brisbane, 16 Nov 2026
@@ -14,7 +15,7 @@ const segmentArb = fc.record({
 
 const scheduleArb = fc.array(segmentArb, { minLength: 0, maxLength: 40 });
 const ctxArb = fc.record({
-  scheme: fc.constantFrom(...BUILT_IN_SCHEMES),
+  scheme: fc.constantFrom(...BUILT_IN_SCHEMES, afmCertScheme()),
   recordingMode: fc.constantFrom<RecordingMode>('written', 'electronic'),
   baseTimeZone: fc.constantFrom('Australia/Brisbane', 'Australia/Sydney', 'Australia/Adelaide', 'Australia/Hobart'),
 });

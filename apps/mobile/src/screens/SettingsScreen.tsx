@@ -1,29 +1,63 @@
-import { useState } from 'react';
-import { Share, Switch, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, Share, Switch, Text, View } from 'react-native';
+import { getNativeBilling } from '../../modules/logm8-billing/src';
 import { runEvaluate } from '../lib/engine';
 import { buildContext } from '../lib/engine';
 import { common } from '../components/theme';
-import { Button, Chip, Disclaimer, ScreenScroll } from '../components/ui';
-import { BFM_NOTE } from '../lib/copy';
-import type { SchemeFamilyChoice, VerifyResult } from '../lib/types';
+import { AccountNotice, Button, Chip, Disclaimer, RadioGroup, ScreenScroll } from '../components/ui';
+import { AfmHoursEditor } from '../components/AfmHoursEditor';
+import { type AfmDraft, draftToHours, emptyDraft, hoursToDraft, summariseHours } from '../lib/afmForm';
+import { AFM_NOTE, BFM_NOTE } from '../lib/copy';
+import type { Profile, SchemeFamilyChoice, VerifyResult } from '../lib/types';
+import { validateProfileInput } from '../lib/profile';
+import { formatLocalDateTime, localDateKey } from '../lib/tz';
 import { useController, useSnapshot } from '../state/AppProvider';
+import { useBiometricLock, usePilotAccount } from '../state/PilotAccess';
+import { RevenueCatTestPanel } from '../components/RevenueCatTestPanel';
+
+const testStoreKey = __DEV__ ? Platform.select({
+  ios: process.env.EXPO_PUBLIC_REVENUECAT_IOS_TEST_KEY,
+  android: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_TEST_KEY,
+}) : undefined;
+const billing = testStoreKey?.startsWith('test_') ? getNativeBilling() : null;
 
 export function SettingsScreen() {
   const controller = useController();
   const snap = useSnapshot();
+  const pilot = usePilotAccount();
+  const biometricLock = useBiometricLock();
   const p = snap.profile;
   const [family, setFamily] = useState<SchemeFamilyChoice>(p?.schemeFamily ?? 'standard');
   const [twoUp, setTwoUp] = useState(p?.twoUp ?? false);
+  const savedDraft = p?.afmHours ? hoursToDraft(p.afmHours) : emptyDraft();
+  const [afmDraft, setAfmDraft] = useState<AfmDraft>(savedDraft);
+  const [afmErrors, setAfmErrors] = useState<string[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [integrity, setIntegrity] = useState<VerifyResult | null>(null);
 
+  useEffect(() => {
+    void controller.refreshWatchStatus();
+  }, [controller]);
+
   if (!p) return null;
-  const changed = family !== p.schemeFamily || twoUp !== p.twoUp;
+  const afmEdited = family === 'afm' && JSON.stringify(afmDraft) !== JSON.stringify(savedDraft);
+  const changed = family !== p.schemeFamily || twoUp !== p.twoUp || afmEdited;
 
   async function saveScheme() {
     if (!p) return;
-    const r = await controller.saveProfile({ ...p, schemeFamily: family, twoUp });
-    setStatus(r.ok ? 'Hours option changed. Check the 48 hour rule below.' : r.message);
+    let next: Profile = { ...p, schemeFamily: family, twoUp };
+    delete next.afmHours;
+    if (family === 'afm') {
+      const d = draftToHours(afmDraft, twoUp, localDateKey(p.baseTimeZone, snap.nowMs));
+      if (!d.ok) return setAfmErrors(d.errors);
+      const v = validateProfileInput({ ...next, baseState: p.baseState, afmHours: d.hours });
+      if (!v.ok) return setAfmErrors(v.errors.afmHours ? [v.errors.afmHours] : Object.values(v.errors));
+      next = v.profile;
+    }
+    setAfmErrors([]);
+    const optionChanged = family !== p.schemeFamily || twoUp !== p.twoUp;
+    const r = await controller.saveProfile(next);
+    setStatus(r.ok ? (optionChanged ? 'Hours option changed. Check the 48 hour rule below.' : 'AFM hours saved.') : r.message);
   }
 
   async function exportLog() {
@@ -38,8 +72,18 @@ export function SettingsScreen() {
 
   return (
     <ScreenScroll testID="settings">
-      <Text style={common.h1}>Settings</Text>
+      {pilot ? <AccountNotice account={pilot} /> : null}
+      {biometricLock ? (
+        <View style={common.card}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={common.text}>Unlock with fingerprint or face</Text>
+            <Switch accessibilityLabel="Unlock with fingerprint or face" value={biometricLock.enabled} onValueChange={(next) => void biometricLock.setEnabled(next)} />
+          </View>
+          <Text style={common.muted}>Asked when LogM8 opens. Your phone PIN also works. LogM8 does not lock again while it is already open.</Text>
+        </View>
+      ) : null}
       <Disclaimer />
+      {billing && testStoreKey ? <RevenueCatTestPanel billing={billing} apiKey={testStoreKey} accountId={pilot?.id ?? null} /> : null}
 
       <View style={common.card}>
         <Text style={common.h2}>Your details</Text>
@@ -51,17 +95,26 @@ export function SettingsScreen() {
 
       <View style={common.card}>
         <Text style={common.h2}>Hours option</Text>
-        <View style={common.row}>
+        <RadioGroup label="Hours option">
           <Chip label="Standard Hours" selected={family === 'standard'} onPress={() => setFamily('standard')} />
           <Chip label="BFM (transitional)" selected={family === 'bfm'} onPress={() => setFamily('bfm')} />
-        </View>
+          <Chip label="AFM (transitional)" selected={family === 'afm'} onPress={() => setFamily('afm')} />
+        </RadioGroup>
         {family === 'bfm' ? <Text style={common.muted}>{BFM_NOTE}</Text> : null}
+        {family === 'afm' ? <Text style={common.muted}>{AFM_NOTE}</Text> : null}
+        {p.schemeFamily === 'afm' && p.afmHours ? (
+          <Text style={common.muted} testID="afm-summary">
+            Saved AFM hours{p.afmHours.accreditationNumber ? ` (${p.afmHours.accreditationNumber})` : ''}: {summariseHours(p.afmHours)}
+            {p.afmHours.expires ? `. Accreditation expires ${p.afmHours.expires}.` : ''}
+          </Text>
+        ) : null}
+        {family === 'afm' ? <AfmHoursEditor draft={afmDraft} onChange={setAfmDraft} errors={afmErrors} /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={common.text}>Two-up driving</Text>
           <Switch accessibilityLabel="Two-up driving" value={twoUp} onValueChange={setTwoUp} />
         </View>
         <Text style={common.muted}>You can only drive under one hours option at a time. To switch, you must either already comply with the new option's limits or take a rest of at least 48 continuous hours. The app checks this and flags it.</Text>
-        <Button title="Change hours option" onPress={() => void saveScheme()} disabled={!changed} testID="save-scheme" />
+        <Button title={afmEdited && family === p.schemeFamily && twoUp === p.twoUp ? 'Save AFM hours' : 'Change hours option'} onPress={() => void saveScheme()} disabled={!changed} testID="save-scheme" />
         {status ? <Text style={common.muted}>{status}</Text> : null}
       </View>
 
@@ -72,6 +125,21 @@ export function SettingsScreen() {
         </Text>
         <Button title="Allow location" tone="ghost" onPress={() => void controller.enableLocation()} testID="settings-enable-location" />
       </View>
+
+      {snap.watch ? (
+        <View style={common.card} testID="watch-section">
+          <Text style={common.h2} accessibilityRole="header">
+            Apple Watch
+          </Text>
+          <Text style={common.text} testID="watch-status">
+            {!snap.watch.paired ? 'No Apple Watch paired with this iPhone.' : !snap.watch.installed ? 'LogM8 is not installed on your Apple Watch.' : snap.watch.reachable ? 'Connected: watch presses are recorded on this phone.' : 'Not reachable right now. Watch presses will ask you to use the phone.'}
+          </Text>
+          <Text style={common.muted} testID="watch-last-sync">
+            Last sync: {snap.watch.lastSyncMs ? formatLocalDateTime(p.baseTimeZone, snap.watch.lastSyncMs) : 'never'}
+          </Text>
+          <Button title="Check watch again" tone="ghost" onPress={() => void controller.refreshWatchStatus()} testID="watch-refresh" />
+        </View>
+      ) : null}
 
       <View style={common.card}>
         <Text style={common.h2}>Records</Text>

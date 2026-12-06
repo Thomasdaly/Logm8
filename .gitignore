@@ -5,3 +5,19 @@ dist
 .expo
 expo-env.d.ts
 *.tsbuildinfo
+.env.local
+.env.*.local
+.logm8-pilot/
+/packages/diary-reader/fixtures/real/*
+!/packages/diary-reader/fixtures/real/README.md
+
+# Operator AFM certificates (real operator details): kept local, never committed
+docs/AFM_COA_*.docx
+
+# Gradle output of local Expo modules
+apps/mobile/modules/*/android/build/
+apps/mobile/modules/*/android/.gradle/
+apps/mobile/modules/*/android/.cxx/
+
+# Supabase CLI cache
+**/supabase/.temp/

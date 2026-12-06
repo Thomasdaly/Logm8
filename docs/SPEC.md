@@ -32,7 +32,7 @@ Scripts at root: `pnpm test`, `pnpm typecheck`, `pnpm lint` must run every packa
 1. **Rules engine**: Standard Hours (solo, two-up) + BFM (solo, two-up), tested against NHVR worked examples.
 2. **Driver app**: logging, motion prompts, live countdowns, audio warnings, offline-first storage.
 3. **Photo checker**: read old and v1.4 WWD daily sheets, compare to app log.
-4. **Subscriptions + sync**: App Store / Google Play billing (RevenueCat suggested), cloud backup, PDF export. *(Needs owner's store accounts — human step.)*
+4. **Subscriptions + sync** use RevenueCat with App Store and Google Play billing and Supabase for cloud backup and sync. This stage also includes PDF export. See [GOALS.md](../GOALS.md) for the Stage 4 goal.
 5. **EWD application prep**: gap analysis against NHVR EWD Standards, evidence pack. *(Human/regulator step.)*
 
 ## 4. Rules engine requirements

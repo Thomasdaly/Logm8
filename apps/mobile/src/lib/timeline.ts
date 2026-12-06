@@ -40,3 +40,26 @@ export function buildTodaySlots(events: readonly WorkRestEvent[], timeZone: stri
   }
   return slots;
 }
+
+const SPOKEN: Record<SlotState, string> = { work: 'Work', rest: 'Rest', none: 'nothing recorded', future: 'later' };
+
+/**
+ * One screen-reader sentence for the whole day instead of 96 separate blocks, e.g.
+ * "Today: Rest 00:00 to 00:30, then nothing recorded 00:30 to 06:00, then Work 06:00 to now."
+ * Future blocks are left out (they have not happened yet).
+ */
+export function describeSlots(slots: readonly Slot[], format: (ms: number) => string, nowMs: number): string {
+  const runs: Array<{ state: SlotState; start: number; end: number }> = [];
+  for (const s of slots) {
+    if (s.state === 'future') break;
+    const last = runs[runs.length - 1];
+    if (last && last.state === s.state) last.end = s.start + SLOT_MS;
+    else runs.push({ state: s.state, start: s.start, end: s.start + SLOT_MS });
+  }
+  if (runs.length === 0) return 'Today: nothing recorded yet.';
+  const parts = runs.map((r, i) => {
+    const endText = i === runs.length - 1 && r.end > nowMs ? 'now' : format(r.end);
+    return `${SPOKEN[r.state]} ${format(r.start)} to ${endText}`;
+  });
+  return `Today: ${parts.join(', then ')}.`;
+}

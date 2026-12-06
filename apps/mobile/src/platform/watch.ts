@@ -6,6 +6,8 @@ export function createWatchPort(): WatchPort {
   const native = LogM8Watch;
   if (!native?.isSupported()) return noWatch;
   return {
+    supported: true,
+    status: async () => native.getStatus(),
     updateContext: (ctx) => native.updateContext(JSON.stringify(ctx)),
     onCommand: (handler) => {
       const sub = native.addListener('onCommand', (e) => {

@@ -28,7 +28,6 @@ export function CaptureScreen() {
 
   return (
     <ScreenScroll testID="capture">
-      <Text style={common.h1}>Check a diary page</Text>
       <Text style={common.text}>Take a photo of one daily sheet. LogM8 compares the 15-minute grid with what you logged, checks the required boxes are filled in, and looks for breaches on the sheet itself.</Text>
       <View style={common.card}>
         <Text style={common.h2}>For a good photo</Text>

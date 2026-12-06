@@ -2,28 +2,30 @@
   "expo": {
     "name": "LogM8",
     "slug": "logm8",
-    "version": "0.1.0",
+    "version": "0.1.5",
     "scheme": "logm8",
     "orientation": "default",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "ios": {
-      "bundleIdentifier": "au.example.logm8",
+      "bundleIdentifier": "com.thomasdaly.logm8",
+      "appleTeamId": "M27AQ3S569",
       "supportsTablet": true,
       "infoPlist": {
         "UIBackgroundModes": [
           "location",
           "audio"
         ],
-        "NSLocationWhenInUseUsageDescription": "LogM8 uses your location to measure speed so it can suggest when you have started or stopped work and switch off buttons while you are driving. Nothing is recorded without your confirmation.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "LogM8 uses your location in the background only to measure speed, so it can warn you by voice before a work or rest limit while the screen is off, and suggest work/rest changes. Nothing is recorded without your confirmation.",
+        "NSLocationWhenInUseUsageDescription": "LogM8 uses location to detect movement and lock controls while you drive. Log entries can include your last known location.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "LogM8 uses background location for work and rest suggestions and spoken limit warnings while the screen is off. Log entries can include your last known location.",
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "LogM8 uses the camera to photograph a Written Work Diary daily sheet so it can check it against your log. The photo stays on your phone.",
         "NSPhotoLibraryUsageDescription": "LogM8 can read a photo of a Written Work Diary daily sheet that you choose, to check it against your log."
       }
     },
     "android": {
-      "package": "au.example.logm8",
+      "package": "com.thomasdaly.logm8",
+      "versionCode": 6,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
@@ -31,7 +33,8 @@
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_LOCATION",
         "POST_NOTIFICATIONS",
-        "CAMERA"
+        "CAMERA",
+        "USE_BIOMETRIC"
       ]
     },
     "plugins": [
@@ -40,8 +43,8 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "LogM8 uses your location in the background only to measure speed, so it can warn you by voice before a work or rest limit while the screen is off.",
-          "locationWhenInUsePermission": "LogM8 uses your location to measure speed so it can suggest work/rest changes and lock the buttons while you drive.",
+          "locationAlwaysAndWhenInUsePermission": "LogM8 uses background location for work and rest suggestions and spoken limit warnings while the screen is off. Log entries can include your last known location.",
+          "locationWhenInUsePermission": "LogM8 uses location to detect movement and lock controls while you drive. Log entries can include your last known location.",
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true,
           "isIosBackgroundLocationEnabled": true
@@ -54,7 +57,15 @@
           "cameraPermission": "LogM8 uses the camera to photograph a Written Work Diary daily sheet so it can check it against your log."
         }
       ],
-      "@bacons/apple-targets"
+      "@bacons/apple-targets",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "LogM8 uses Face ID to unlock your log when the app opens."
+        }
+      ],
+      "./plugins/withReleaseSigning.cjs",
+      "./plugins/withNavBarFollowsPhoneTheme.cjs"
     ],
     "experiments": {
       "typedRoutes": false

@@ -58,12 +58,12 @@ describe('Home: work/rest logging', () => {
     const h = await renderWithHarness(<HomeScreen />);
     await fireEvent.press(screen.getByTestId('start-work'));
     await advance(h, 61);
-    const slot = (t: string) => screen.getByTestId(`slot-${t}`).props.accessibilityLabel as string;
+    const slot = (t: string) => screen.getByTestId(`slot-${t}`, { includeHiddenElements: true }).props.accessibilityLabel as string;
     await waitFor(() => expect(slot('06:00')).toBe('06:00 work'));
     expect(slot('06:45')).toBe('06:45 work');
     expect(slot('05:45')).toBe('05:45 not recorded');
     expect(slot('12:00')).toBe('12:00 later');
-    expect(screen.getAllByTestId(/^slot-/)).toHaveLength(96);
+    expect(screen.getAllByTestId(/^slot-/, { includeHiddenElements: true })).toHaveLength(96);
     await fireEvent.press(screen.getByTestId('start-rest'));
     await advance(h, 31);
     // work ran until 07:01, so the 07:00 block stays work (any work in a block makes it a work block)

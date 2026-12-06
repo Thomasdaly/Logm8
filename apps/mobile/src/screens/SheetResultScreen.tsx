@@ -40,7 +40,6 @@ export function SheetResultScreen() {
 
   return (
     <ScreenScroll testID="sheet-result">
-      <Text style={common.h1}>Diary page check</Text>
       <View style={common.card}>
         <Text style={common.text} testID="sheet-date">
           Sheet for {r.sheetDate} {c.dateSource === 'sheet' ? '(read from the sheet)' : c.dateSource === 'today' ? '(assumed today: change it if needed)' : ''}

@@ -53,7 +53,12 @@ export class FakeLocation implements LocationPort {
 
 /** Fake Apple Watch link: records pushed contexts and lets a test "press" a watch button. */
 export class FakeWatch implements WatchPort {
+  readonly supported = true;
+  link = { paired: true, installed: true, reachable: true };
   contexts: WatchContext[] = [];
+  async status() {
+    return { ...this.link, lastSyncMs: null };
+  }
   private handler: ((raw: unknown) => Promise<WatchReply>) | null = null;
   updateContext(ctx: WatchContext): void {
     this.contexts.push(ctx);

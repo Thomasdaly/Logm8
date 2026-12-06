@@ -72,6 +72,16 @@ function checkRestReq(r: unknown, period: number, path: string, errors: string[]
   checkTiers(r.tiers, `${path}.tiers`, 'minActual', errors);
 }
 
+function checkNormalLimit(n: unknown, mw: Obj, path: string, errors: string[]): void {
+  if (!isObj(n)) return void errors.push(`${path} must be an object`);
+  checkKeys(n, ['minutes', 'maxTimes', 'inPeriod', 'notOnConsecutiveDays'], path, errors);
+  if (mw.measure !== 'work') errors.push(`${path} is only valid with measure 'work'`);
+  if (!isPosInt(n.minutes) || (typeof mw.minutes === 'number' && n.minutes >= mw.minutes)) errors.push(`${path}.minutes must be a positive integer below maxWork.minutes`);
+  if (typeof n.maxTimes !== 'number' || !Number.isInteger(n.maxTimes) || n.maxTimes < 0) errors.push(`${path}.maxTimes must be a non-negative integer`);
+  if (!isPosInt(n.inPeriod)) errors.push(`${path}.inPeriod must be a positive integer number of minutes`);
+  if (typeof n.notOnConsecutiveDays !== 'boolean') errors.push(`${path}.notOnConsecutiveDays must be boolean`);
+}
+
 function checkRule(r: unknown, path: string, errors: string[], longNight: boolean): void {
   if (!isObj(r)) return void errors.push(`${path} must be an object`);
   checkKeys(r, ['id', 'description', 'period', 'countFrom', 'majorRest', 'maxWork', 'minRest', 'source'], path, errors);
@@ -109,11 +119,12 @@ function checkRule(r: unknown, path: string, errors: string[], longNight: boolea
     const mw = r.maxWork;
     if (!isObj(mw)) errors.push(`${path}.maxWork must be an object`);
     else {
-      checkKeys(mw, ['minutes', 'measure', 'tiers'], `${path}.maxWork`, errors);
+      checkKeys(mw, ['minutes', 'measure', 'tiers', 'normalLimit'], `${path}.maxWork`, errors);
       if (!isPosInt(mw.minutes) || mw.minutes > period) errors.push(`${path}.maxWork.minutes must be a positive integer not exceeding the period`);
       if (mw.measure !== 'work' && mw.measure !== 'long_night') errors.push(`${path}.maxWork.measure must be 'work' or 'long_night'`);
       if (mw.measure === 'long_night' && !longNight) errors.push(`${path}.maxWork.measure 'long_night' requires scheme.longNight`);
       checkTiers(mw.tiers, `${path}.maxWork.tiers`, 'maxActual', errors);
+      if (mw.normalLimit !== undefined) checkNormalLimit(mw.normalLimit, mw, `${path}.maxWork.normalLimit`, errors);
     }
   }
   if (r.minRest !== undefined) {

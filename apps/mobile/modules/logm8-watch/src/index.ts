@@ -7,6 +7,7 @@ export interface WatchCommandEvent {
 
 interface LogM8WatchNative {
   isSupported(): boolean;
+  getStatus(): { paired: boolean; installed: boolean; reachable: boolean; lastSyncMs: number | null };
   updateContext(json: string): void;
   reply(requestId: string, json: string): void;
   addListener(event: 'onCommand', listener: (e: WatchCommandEvent) => void): EventSubscription;

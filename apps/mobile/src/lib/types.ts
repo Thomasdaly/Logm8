@@ -1,4 +1,4 @@
-import type { RestLocation } from '@logm8/rules-engine';
+import type { AfmHours, RestLocation } from '@logm8/rules-engine';
 
 export type DriverState = 'work' | 'rest';
 
@@ -11,12 +11,14 @@ export interface GeoFix {
   fixTime: string | null;
 }
 
-export type SchemeFamilyChoice = 'standard' | 'bfm';
+export type SchemeFamilyChoice = 'standard' | 'bfm' | 'afm';
 export type BaseState = 'QLD' | 'NSW' | 'VIC' | 'SA' | 'TAS' | 'ACT';
 
 export interface Profile {
   schemeFamily: SchemeFamilyChoice;
   twoUp: boolean;
+  /** The operator's AFM hours (certificate Table 1), required when schemeFamily = 'afm'. */
+  afmHours?: AfmHours;
   baseName: string;
   baseState: BaseState;
   /** IANA time zone of the base: all counting uses it. */
