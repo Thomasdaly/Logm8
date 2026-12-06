@@ -10,7 +10,8 @@
     "contrast": "node --no-warnings scripts/contrast.mts",
     "watch-colors": "node --no-warnings scripts/watch-colors.mts",
     "provision-account": "node --no-warnings scripts/provision-account.mts",
-    "build:apk": "bash scripts/build-android-apk.sh"
+    "build:apk": "bash scripts/build-android-apk.sh",
+    "build:ios": "bash scripts/build-ios-testflight.sh"
   },
   "dependencies": {
     "@logm8/diary-reader": "workspace:*",

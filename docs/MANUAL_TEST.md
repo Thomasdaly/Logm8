@@ -148,3 +148,18 @@ Build: `pnpm --filter @logm8/mobile build:apk` → `dist/LogM8-<version>-<versio
 5. Settings: the saved hours summary shows. Change one value; the button reads **Save AFM hours** and the change
    saves without a 48 h switch warning. Switch to Standard Hours without a 48 h rest: a switch breach is shown.
 
+## 15. iOS TestFlight build (2026-12-06)
+
+Build and upload: `pnpm --filter @logm8/mobile build:ios` (needs `apps/mobile/.env.local` pilot settings, Xcode signed in to
+team `M27AQ3S569` or `.logm8-pilot/app-store-connect.env`, and the App Store Connect app record). Dry run without
+uploading: `build:ios --no-upload` → `dist/ios/LogM8-<version>-<build>/LogM8.ipa`.
+
+- [ ] The build appears in App Store Connect → TestFlight as `<version> (<build>)` after processing; export compliance is
+      not asked (`ITSAppUsesNonExemptEncryption` is false).
+- [ ] Install through the TestFlight app on a real iPhone; sign in with a pilot account; trial or full labels as on Android.
+- [ ] The Apple Watch app installs on the paired watch (Watch app → Available Apps) and its buttons reach the phone.
+- [ ] Location: "Allow While Using", then "Change to Always Allow"; spoken warnings with the screen locked.
+- [ ] Face ID unlock offer appears once after the first sign-in.
+- [ ] Installing the next TestFlight build keeps the log.
+- [ ] AFM hours (section 14) on iPhone: the number keyboard can type ":".
+

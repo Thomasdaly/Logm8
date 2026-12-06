@@ -451,3 +451,25 @@ No change to `packages/rules-engine`, to any limit or to any counting rule. Owne
 - **2026-12-06 — Released as 0.1.5 (versionCode 6): adds AFM (transitional).** Higher version code so it installs
   over 0.1.4 and keeps the local log. The sample AFM certificate is git-ignored (`docs/AFM_COA_*.docx`) on the
   owner's instruction: it names a real operator.
+- **2026-12-06 — iOS TestFlight builds come from `build:ios` (`scripts/build-ios-testflight.sh`).** Same shape as the
+  APK script: refuses to build without the pilot settings, runs `expo prebuild --clean`, archives with Xcode automatic
+  signing for team `M27AQ3S569` (`-allowProvisioningUpdates`), checks the archive's version, build number, bundle ID
+  and the embedded watch app, then exports with method `app-store-connect` and uploads. Signing uses the Xcode account
+  by default, or an App Store Connect API key from the git-ignored `.logm8-pilot/app-store-connect.env`. Chosen over
+  EAS Build so nothing leaves the Mac except the upload to Apple, matching the Android process. `ios.buildNumber` is
+  added to app.json and must equal `android.versionCode` (script check + test), so one bump covers both stores.
+  Apple counts build numbers per version, so `manageAppVersionAndBuildNumber` is off and app.json stays the source.
+- **2026-12-06 — The iOS archive is built unsigned and signed only at export, for App Store distribution.** The
+  owner has no iPhone, so the team has no registered device, and Xcode's automatic signing of an archive needs a
+  development profile, which needs a device ("Your team has no devices from which to generate a provisioning
+  profile"). App Store profiles need none. An unsigned archive carries no entitlements; both targets' entitlements
+  are empty today, and the script refuses to build if any `.entitlements` file gains keys. `--no-upload` verifies the
+  exported app with `codesign` and checks it is signed by "Apple Distribution".
+- **2026-12-06 — Placeholder app icon (`apps/mobile/assets/icon.png`) for iPhone, Apple Watch and Android.** The first
+  TestFlight upload was rejected: "A value for the Info.plist key 'CFBundleIconName' is missing in the bundle
+  'com.thomasdaly.logm8.watchkitapp'". There was no LogM8 icon at all (iPhone and Android used Expo's default). The
+  placeholder is "M8" over a work/rest day bar in the app's own colours (#0B0F14, #4ADE80, #60A5FA), 1024 px, opaque,
+  drawn to stay inside the watch's circular mask. Replace it with a designed icon before a public release. The watch
+  target points at the same file; its generated asset catalog is git-ignored. `build:ios` now checks both apps carry
+  `CFBundleIconName` before export, so a `--no-upload` run catches this.
+
