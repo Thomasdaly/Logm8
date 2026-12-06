@@ -88,3 +88,35 @@ Show evidence for each completion criterion in the conversation.
 ## Stage 5 — EWD application
 
 - **Stage 5 (EWD application):** download the current NHVR EWD Standards and application form, then run a goal like: `/goal docs/EWD_GAP_ANALYSIS.md maps every requirement in <EWD Standards file> to the code/feature that meets it or marks it as a gap with an estimate`.
+
+---
+
+## Branch — Insurer-recommended programme (telematics + fatigue evidence)
+
+Idea (2026-12-07): insurers recommend LogM8 to the transport operators they insure. Operators that use it can earn
+lower premiums; insurers get evidence of lower risk (fewer fatigue breaches, safer driving), so both sides benefit.
+Evidence = fatigue compliance from the rules engine + telematics (phone sensors first; fleet telematics devices later
+through an adapter). This goes beyond SPEC §8 ("operator dashboards" out of scope), so it runs on its own branch:
+
+1. Commit or stash work on `main`, then `git switch main && git pull && git switch -c feat/insurer-programme`.
+2. Start Claude Code in auto mode and paste the goal below.
+3. Have a lawyer and the partner insurer review `docs/INSURER_SOURCES.md` before any real data is shared.
+
+Follow-on stage (not in this goal): rest and route planning ("best routes") on a planned trip, using forecast() and a
+public heavy-vehicle rest-area dataset, with no turn-by-turn navigation.
+
+```text
+/goal On branch feat/insurer-programme, turn LogM8 into an app insurers recommend to the transport operators they insure: operators that use it can earn lower premiums, and insurers get evidence of lower risk. Evidence combines fatigue compliance from packages/rules-engine with telematics (driving behaviour). Read docs/SPEC.md, CLAUDE.md, docs/DECISIONS.md and docs/RULES_SOURCES.md first. LogM8 stays a compliance assistant: the Written Work Diary is the legal record, and nothing may claim the app "ensures" safety, rest or compliance.
+
+Done when ALL of the following are shown in this conversation:
+1. docs/SPEC_INSURER.md defines roles (driver, operator, insurer partner, LogM8 admin); how an insurer recommends LogM8 and links an operator's policy (enrolment code); what each role sees; the evidence report; each telematics signal and its definition; and what is out of scope (premium pricing, insurance advice, claims). It lists decisions owed by the owner or the insurer.
+2. docs/INSURER_SOURCES.md records, with official URLs and dates checked: Privacy Act 1988 / Australian Privacy Principles; workplace surveillance and tracking-device laws in QLD, NSW, VIC, SA, TAS and ACT; HVNL Chain of Responsibility (s26C); whether the referral or data arrangement needs an AFS licence (Corporations Act Ch 7); and rules on insurers' use of telematics data (e.g. the General Insurance Code of Practice). Unverified items are listed UNVERIFIED. Nothing is invented.
+3. packages/telematics: pure, tested functions turn location and motion samples into per-trip signals (harsh braking, acceleration and cornering; speeding against a licensed speed-limit source if one is found, else a configured threshold; night driving; continuous driving; distance). Thresholds are versioned data. Collection is passive and background-only; the driving lock is unchanged, and battery and background checks are in docs/MANUAL_TEST.md. An adapter interface for fleet telematics devices exists with a mock; no vendor is connected.
+4. Consent: a driver opts in per operator and per insurer before any data leaves the phone; withdrawal stops future sharing. Grants and withdrawals are append-only events in the hash chain. Tests prove nothing is shared without consent or after withdrawal.
+5. Driver first: drivers see their own fatigue and driving results, and exactly what will be shared, before it is shared. Results are never used for automatic discipline.
+6. Insurer report: fleet-level aggregates only (shifts without a fatigue breach, breaches by severity, rest taken vs required, telematics events per 100 km, share of night and continuous driving) from a pure, versioned, tested function. No driver identities or raw GPS traces. Each report states the ruleset and telematics versions, period, driver and trip counts, hash-chain integrity, and a signature the insurer can verify (tested, including a tampered report).
+7. apps/fleet on Supabase: operators see consenting drivers' compliance and trends; insurers see only reports shared with them (row-level-security tests).
+8. Drivers who are not enrolled see no change: every existing test passes unmodified. `pnpm test`, `pnpm typecheck`, `pnpm lint` exit 0 and both Expo exports succeed (print output). A final summary lists UNVERIFIED items and open legal and commercial questions.
+
+Constraints: packages/rules-engine stays pure, expected outcomes unchanged. No premium pricing, insurance advice or automatic driver discipline. No interactive UI while driving. Record judgement calls in docs/DECISIONS.md. Connect no real insurer, telematics vendor, production data or paid service until the owner confirms. Stop and report after 150 turns if not done.
+```
